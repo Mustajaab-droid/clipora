@@ -128,7 +128,7 @@ export async function planScenesFromTopic({ topic, style = "stickman-animation",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, style, sceneCount: count }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(120000),
       });
       if (!res.ok) throw new Error(`Colab HTTP ${res.status}`);
       const data = await res.json();
