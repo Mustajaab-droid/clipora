@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { planScenesApi } from "../api/aiApi";
 import { buildStarterScenes } from "../data/schema";
 import { SAMPLE_TOPICS } from "../data/showcase";
 import { VIDEO_STYLES } from "../data/styles";
@@ -9,6 +10,7 @@ export function CreateProjectPage({ onCreate }) {
   const [topic, setTopic] = useState("");
   const [style, setStyle] = useState("stickman-animation");
   const [sceneCount, setSceneCount] = useState(3);
+  const [planning, setPlanning] = useState(false);
 
   function applySample(sampleTopic) {
     setTopic(sampleTopic);
@@ -17,11 +19,22 @@ export function CreateProjectPage({ onCreate }) {
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const cleanTitle = title.trim();
     const cleanTopic = topic.trim();
-    if (!cleanTitle || !cleanTopic) return;
+    if (!cleanTitle || !cleanTopic || planning) return;
+
+    setPlanning(true);
+    let scenes;
+    try {
+      const res = await planScenesApi({ topic: cleanTopic, style, sceneCount });
+      scenes = res.scenes;
+    } catch {
+      scenes = buildStarterScenes(cleanTopic, sceneCount);
+    } finally {
+      setPlanning(false);
+    }
 
     const project = {
       id: crypto.randomUUID(),
@@ -29,7 +42,7 @@ export function CreateProjectPage({ onCreate }) {
       topic: cleanTopic,
       style,
       updatedAt: new Date().toISOString(),
-      scenes: buildStarterScenes(cleanTopic, sceneCount),
+      scenes,
     };
     onCreate(project);
   }
@@ -37,10 +50,10 @@ export function CreateProjectPage({ onCreate }) {
   return (
     <main className="container page-wrap narrow-wrap">
       <div className="create-header">
-        <span className="eyebrow">NEW PROJECT</span>
+        <span className="eyebrow">New project</span>
         <h1 className="page-title">Start a new short</h1>
         <p className="page-subtitle">
-          Enter an English topic, pick Stickman Animation or Dark Cartoon, and jump into the 9:16 editor.
+          Enter an English topic, pick Stickman Animation or Dark Cartoon, and scaffold scenes for the 9:16 editor.
         </p>
       </div>
 
@@ -121,15 +134,15 @@ export function CreateProjectPage({ onCreate }) {
         </div>
 
         <div className="form-footer-note">
-          AI script generation, voiceover sync, and MP4 export will connect in the MERN backend phase.
+          Scenes are planned automatically via Clipora&apos;s script planner; generate AI backgrounds and voiceover inside the editor.
         </div>
 
         <div className="form-actions">
           <a href="#/projects" className="btn-secondary">
             Cancel
           </a>
-          <button type="submit" className="btn-primary">
-            <span>Create &amp; open editor</span>
+          <button type="submit" className="btn-primary" disabled={planning}>
+            <span>{planning ? "Planning scenes..." : "Create & open editor"}</span>
             <IconArrowRight size={15} />
           </button>
         </div>

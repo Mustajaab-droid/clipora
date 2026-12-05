@@ -22,6 +22,8 @@ const SceneSchema = new mongoose.Schema(
     imagePrompt: { type: String, default: "" },
     bgPreset: { type: String, default: "mars" },
     bgMotion: { type: String, default: "none" },
+    imageUrl: { type: String, default: "" },
+    audioUrl: { type: String, default: "" },
     character: { type: CharacterSchema, default: () => ({}) },
   },
   { _id: false }

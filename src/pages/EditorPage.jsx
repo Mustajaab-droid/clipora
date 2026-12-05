@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { generateProjectAssetsApi, regenerateSceneImageApi } from "../api/aiApi";
 import {
   BG_MOTIONS,
   BG_PRESETS,
@@ -15,6 +16,7 @@ import {
   IconPause,
   IconPlay,
   IconPlus,
+  IconSparkles,
   IconTrash,
 } from "../components/Icons";
 import { StagePreview } from "../components/StagePreview";
@@ -24,6 +26,10 @@ export function EditorPage({ project, onSave }) {
   const [playing, setPlaying] = useState(true);
   const [activeTab, setActiveTab] = useState("character");
   const [showExportModal, setShowExportModal] = useState(false);
+  const [generatingAssets, setGeneratingAssets] = useState(false);
+  const [regeneratingBg, setRegeneratingBg] = useState(false);
+  const [aiStatus, setAiStatus] = useState("");
+  const audioRef = useRef(null);
 
   const selectedIndex = Math.max(
     0,
@@ -99,6 +105,40 @@ export function EditorPage({ project, onSave }) {
     updateProject({ scenes: nextScenes });
   }
 
+  async function handleGenerateAllAssets() {
+    if (generatingAssets) return;
+    setGeneratingAssets(true);
+    setAiStatus("Generating AI backgrounds and Edge-TTS voiceovers...");
+    try {
+      const { project: updated } = await generateProjectAssetsApi(project.id, false);
+      onSave(updated);
+      setAiStatus("AI backgrounds and voiceovers ready.");
+    } catch (err) {
+      setAiStatus(`Generation failed: ${err.message}`);
+    } finally {
+      setGeneratingAssets(false);
+    }
+  }
+
+  async function handleRegenerateBg() {
+    if (regeneratingBg || !scene) return;
+    setRegeneratingBg(true);
+    setAiStatus("Regenerating scene background...");
+    try {
+      const { imageUrl } = await regenerateSceneImageApi({
+        projectId: project.id,
+        scene,
+        style: project.style,
+      });
+      patchScene({ imageUrl });
+      setAiStatus("Scene background updated.");
+    } catch (err) {
+      setAiStatus(`Background regeneration failed: ${err.message}`);
+    } finally {
+      setRegeneratingBg(false);
+    }
+  }
+
   function downloadProjectJson() {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -119,10 +159,24 @@ export function EditorPage({ project, onSave }) {
     return () => clearTimeout(timer);
   }, [playing, project.scenes, scene, selectedIndex]);
 
+  // Play generated voiceover audio when available and playing
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing && scene?.audioUrl) {
+      audio.src = scene.audioUrl;
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  }, [playing, scene?.id, scene?.audioUrl]);
+
   if (!scene) return null;
 
   return (
     <main className="editor-page container">
+      <audio ref={audioRef} preload="none" />
+
       {/* Top Studio Bar */}
       <div className="editor-topbar">
         <div className="editor-title-group">
@@ -146,6 +200,16 @@ export function EditorPage({ project, onSave }) {
           <button
             type="button"
             className="btn-secondary btn-sm"
+            disabled={generatingAssets}
+            onClick={handleGenerateAllAssets}
+          >
+            <IconSparkles size={14} />
+            <span>{generatingAssets ? "Generating..." : "Generate AI media"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
             onClick={() => setPlaying((p) => !p)}
           >
             {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
@@ -162,6 +226,12 @@ export function EditorPage({ project, onSave }) {
           </button>
         </div>
       </div>
+
+      {aiStatus && (
+        <div className="form-footer-note" style={{ marginBottom: 14 }} role="status">
+          {aiStatus}
+        </div>
+      )}
 
       {/* 3-Panel Studio Grid */}
       <div className="editor-grid">
@@ -193,6 +263,8 @@ export function EditorPage({ project, onSave }) {
                     <strong>{item.title || `Scene ${idx + 1}`}</strong>
                     <small>
                       {item.character.action} · {item.duration}s
+                      {item.imageUrl ? " · AI bg" : ""}
+                      {item.audioUrl ? " · TTS" : ""}
                     </small>
                   </div>
                 </button>
@@ -426,7 +498,7 @@ export function EditorPage({ project, onSave }) {
                   rows={3}
                   maxLength={300}
                   value={scene.narration || ""}
-                  placeholder="Spoken line for TTS sync..."
+                  placeholder="Spoken line for Edge-TTS..."
                   onChange={(e) => patchScene({ narration: e.target.value })}
                 />
               </div>
@@ -438,7 +510,7 @@ export function EditorPage({ project, onSave }) {
                   rows={2}
                   maxLength={240}
                   value={scene.imagePrompt || ""}
-                  placeholder="Prompt for AI scene backdrop..."
+                  placeholder="Prompt for Pollinations.ai Flux backdrop..."
                   onChange={(e) => patchScene({ imagePrompt: e.target.value })}
                 />
               </div>
@@ -448,7 +520,7 @@ export function EditorPage({ project, onSave }) {
           {activeTab === "scene" && (
             <div className="inspector-body">
               <div className="form-field">
-                <label htmlFor="bg-preset">Background preset</label>
+                <label htmlFor="bg-preset">Fallback gradient</label>
                 <select
                   id="bg-preset"
                   value={scene.bgPreset || "mars"}
@@ -491,6 +563,26 @@ export function EditorPage({ project, onSave }) {
                   onChange={(e) => patchScene({ duration: Number(e.target.value) })}
                 />
               </div>
+
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                disabled={regeneratingBg}
+                onClick={handleRegenerateBg}
+              >
+                <IconSparkles size={14} />
+                <span>{regeneratingBg ? "Regenerating..." : "Regenerate AI background"}</span>
+              </button>
+
+              {scene.imageUrl && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => patchScene({ imageUrl: "" })}
+                >
+                  Clear AI image (use gradient)
+                </button>
+              )}
             </div>
           )}
         </aside>
@@ -502,8 +594,9 @@ export function EditorPage({ project, onSave }) {
           <div className="modal-card">
             <h2 id="export-title">Export vertical MP4</h2>
             <p>
-              MP4 video rendering (HyperFrames / FFmpeg + TTS sync) connects in the backend phase.
-              Your project is already stored in Clipora&apos;s shared scene JSON schema.
+              MP4 video rendering (FFmpeg / HyperFrames stitching) is the next Phase 4 step. Your
+              scenes, AI background URLs, and Edge-TTS audio are already stored in Clipora&apos;s
+              shared scene JSON schema.
             </p>
             <div className="modal-actions">
               <button

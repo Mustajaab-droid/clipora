@@ -64,13 +64,19 @@ export function StagePreview({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {/* Background Layer with optional pan/zoom */}
+      {/* Background Layer with AI image (if generated) or preset gradient + pan/zoom */}
       <div
         className={`stage-backdrop motion-${bgMotion}`}
         style={{ background: preset.gradient }}
       >
-        <div className="stage-orb" />
-        <div className="stage-horizon" style={{ background: preset.floor }} />
+        {scene.imageUrl ? (
+          <img src={scene.imageUrl} alt="" className="stage-bg-image" />
+        ) : (
+          <>
+            <div className="stage-orb" />
+            <div className="stage-horizon" style={{ background: preset.floor }} />
+          </>
+        )}
       </div>
 
       {/* Center alignment guide when dragging */}
