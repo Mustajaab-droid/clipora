@@ -8,176 +8,122 @@ import {
 import { VIDEO_STYLES } from "../data/styles";
 import { createScene } from "../data/schema";
 import {
-  CliporaLogo,
-  IconArrowRight,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconPause,
   IconPlay,
-  IconSparkles,
 } from "../components/Icons";
 import { StagePreview } from "../components/StagePreview";
 
-function CarouselVideo({ item, isCenter, playing, onTogglePlay }) {
-  const videoRef = useRef(null);
-
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (isCenter && playing) {
-      el.play().catch(() => {});
-    } else {
-      el.pause();
-    }
-  }, [isCenter, playing]);
-
-  return (
-    <div className="carousel-video-box">
-      <video
-        ref={videoRef}
-        src={item.video}
-        poster={item.poster}
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        className="carousel-video-el"
-      />
-      <div className="carousel-card-overlay">
-        <span className="carousel-badge">{item.label}</span>
-        {isCenter && (
-          <button
-            type="button"
-            className="carousel-play-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePlay();
-            }}
-            aria-label={playing ? "Pause video" : "Play video"}
-          >
-            {playing ? <IconPause size={13} /> : <IconPlay size={13} />}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function LandingPage() {
-  const [activeIndex, setActiveIndex] = useState(2);
-  const [carouselPlaying, setCarouselPlaying] = useState(true);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [playing, setPlaying] = useState(true);
   const [openFaq, setOpenFaq] = useState(0);
+  const heroVideoRef = useRef(null);
 
   const total = HERO_CAROUSEL_ITEMS.length;
   const activeItem = HERO_CAROUSEL_ITEMS[activeIndex];
 
+  useEffect(() => {
+    const el = heroVideoRef.current;
+    if (!el) return;
+    if (playing) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [activeIndex, playing]);
+
   function prevSlide() {
     setActiveIndex((i) => (i - 1 + total) % total);
   }
+
   function nextSlide() {
     setActiveIndex((i) => (i + 1) % total);
   }
 
   return (
     <main className="landing-page">
-      {/* 1. Hero Section */}
-      <section className="hero-section container">
-        <div className="hero-proof">
-          <div className="avatar-stack" aria-hidden="true">
-            <span className="avatar-dot av-1">A</span>
-            <span className="avatar-dot av-2">M</span>
-            <span className="avatar-dot av-3">K</span>
-            <span className="avatar-dot av-4">S</span>
-          </div>
-          <span>Stickman Animation &amp; Dark Cartoon studio</span>
-        </div>
+      {/* 1. Asymmetric Split Hero */}
+      <section className="hero-split container">
+        <div className="hero-split-copy">
+          <span className="frame-meta">9:16 &amp; 16:9 · Stickman Animation &amp; Dark Cartoon</span>
 
-        <a href="#/styles" className="announcement-pill">
-          <span className="badge-new">NEW</span>
-          <span>2 signature styles · Stickman &amp; Dark Cartoon</span>
-          <IconChevronRight size={14} />
-        </a>
-
-        <h1 className="hero-title">
-          Viral faceless shorts.
-          <br />
-          <span className="text-accent">Generate in a few clicks.</span>
-        </h1>
-
-        <p className="hero-subtitle">
-          Create Stickman Animation and Dark Cartoon shorts from a single topic. Stage scenes,
-          adjust timing, and preview in 9:16.
-        </p>
-
-        <div className="hero-ctas">
-          <a href="#/create" className="btn-primary btn-lg">
-            <span>Get Started Now</span>
-            <span className="btn-arrow-circle">
-              <IconArrowRight size={15} />
-            </span>
-          </a>
-          <a href="#/styles" className="btn-secondary btn-lg">
-            <span>Explore Styles</span>
-          </a>
-        </div>
-      </section>
-
-      {/* 2. Interactive 9:16 Video Carousel */}
-      <section className="carousel-section container" aria-label="Featured Stickman and Dark Cartoon shorts">
-        <div className="carousel-track">
-          {HERO_CAROUSEL_ITEMS.map((item, idx) => {
-            let offset = idx - activeIndex;
-            if (offset > total / 2) offset -= total;
-            if (offset < -total / 2) offset += total;
-            const abs = Math.abs(offset);
-            const isCenter = offset === 0;
-
-            return (
-              <div
-                key={item.id}
-                className={`carousel-card ${isCenter ? "is-center" : ""}`}
-                style={{
-                  transform: `translateX(${offset * 108}%) scale(${isCenter ? 1 : abs === 1 ? 0.88 : 0.76})`,
-                  opacity: isCenter ? 1 : abs === 1 ? 0.65 : 0.34,
-                  zIndex: 10 - abs,
-                }}
-                onClick={() => setActiveIndex(idx)}
-              >
-                <CarouselVideo
-                  item={item}
-                  isCenter={isCenter}
-                  playing={carouselPlaying}
-                  onTogglePlay={() => setCarouselPlaying((p) => !p)}
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="carousel-controls">
-          <button type="button" className="circle-nav-btn" onClick={prevSlide} aria-label="Previous story">
-            <IconChevronLeft size={18} />
-          </button>
-          <span className="carousel-active-label">{activeItem.title}</span>
-          <button type="button" className="circle-nav-btn" onClick={nextSlide} aria-label="Next story">
-            <IconChevronRight size={18} />
-          </button>
-        </div>
-      </section>
-
-      {/* 3. Two Signature Styles Showcase (Stickman Animation + Dark Cartoon) */}
-      <section className="container section-block">
-        <div className="section-center-head">
-          <span className="eyebrow">TWO SIGNATURE STYLES</span>
-          <h2 className="section-heading">
-            Stickman Animation &amp; Dark Cartoon.
+          <h1 className="hero-title">
+            Faceless shorts,
             <br />
-            <span className="text-muted">Built for faceless storytelling.</span>
-          </h2>
+            staged scene by scene
+          </h1>
+
+          <p className="hero-subtitle">
+            Turn an English topic into a Stickman Animation or Dark Cartoon short. Reposition characters,
+            edit captions and timing, and preview in 9:16 before export.
+          </p>
+
+          <div className="hero-ctas">
+            <a href="#/create" className="btn-primary btn-lg">
+              Start a project
+            </a>
+            <a href="#/styles" className="btn-secondary btn-lg">
+              Browse styles
+            </a>
+          </div>
+        </div>
+
+        {/* Hero Product Moment: Live 9:16 Clip Stage */}
+        <div className="hero-stage-panel">
+          <div className="hero-stage-frame">
+            <video
+              ref={heroVideoRef}
+              key={activeItem.id}
+              src={activeItem.video}
+              poster={activeItem.poster}
+              autoPlay={playing}
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              className="hero-stage-video"
+            />
+            <div className="hero-stage-hud">
+              <span className="stage-hud-tag">{activeItem.label}</span>
+              <button
+                type="button"
+                className="stage-hud-play"
+                onClick={() => setPlaying((p) => !p)}
+                aria-label={playing ? "Pause preview" : "Play preview"}
+              >
+                {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="hero-stage-bar">
+            <button type="button" className="circle-nav-btn" onClick={prevSlide} aria-label="Previous clip">
+              <IconChevronLeft size={16} />
+            </button>
+            <div className="hero-stage-caption">
+              <span className="stage-index-mono">
+                {String(activeIndex + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
+              </span>
+              <strong>{activeItem.title}</strong>
+            </div>
+            <button type="button" className="circle-nav-btn" onClick={nextSlide} aria-label="Next clip">
+              <IconChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Two Signature Styles */}
+      <section className="container section-block">
+        <div className="section-head-left">
+          <span className="section-label">Visual styles</span>
+          <h2 className="section-heading">Stickman Animation and Dark Cartoon</h2>
           <p className="section-sub">
-            Pick your visual look upfront — crisp Stickman motion for explainers and stories, or moody
-            Dark Cartoon for mystery and suspense.
+            Two distinct looks built for vertical storytelling — code-driven Stickman motion or
+            atmospheric Dark Cartoon suspense.
           </p>
         </div>
 
@@ -185,7 +131,7 @@ export function LandingPage() {
           {VIDEO_STYLES.map((style) => (
             <article key={style.id} className="style-showcase-card">
               <div className="style-showcase-copy">
-                <span className="pill-badge pill-primary">{style.badge}</span>
+                <span className="frame-meta">{style.aspectRatios.join(" · ")}</span>
                 <h3>{style.name}</h3>
                 <p>{style.summary}</p>
                 <ul className="style-highlights">
@@ -194,8 +140,7 @@ export function LandingPage() {
                   ))}
                 </ul>
                 <a href="#/create" className="btn-secondary btn-sm">
-                  <span>Make a {style.name}</span>
-                  <IconArrowRight size={14} />
+                  Use {style.name}
                 </a>
               </div>
 
@@ -210,59 +155,53 @@ export function LandingPage() {
                   preload="metadata"
                   className="style-showcase-video"
                 />
-                <span className="carousel-badge style-video-tag">{style.name}</span>
               </div>
             </article>
           ))}
         </div>
       </section>
 
-      {/* 4. 3-Step Workflow Storyboard */}
+      {/* 3. 3-Step Workflow Storyboard */}
       <section className="container section-block">
         <div className="storyboard-shell">
           <div className="storyboard-copy">
-            <span className="eyebrow">THE WHOLE STORY, IN ONE PLACE</span>
-            <h2 className="section-heading">
-              You bring the idea.
-              <br />
-              <span className="text-muted">Clipora brings it together.</span>
-            </h2>
+            <span className="section-label">Workflow</span>
+            <h2 className="section-heading">From one topic to a staged storyboard</h2>
 
             <ol className="step-list">
               <li>
-                <span className="step-num">1</span>
+                <span className="step-num">01</span>
                 <div>
-                  <h3>An idea becomes a scene-by-scene story</h3>
-                  <p>Start with an English topic and scaffold structured scenes with captions and narration.</p>
+                  <h3>Scaffold scenes from an English topic</h3>
+                  <p>Pick Stickman Animation or Dark Cartoon and generate editable scene cards.</p>
                 </div>
               </li>
               <li>
-                <span className="step-num">2</span>
+                <span className="step-num">02</span>
                 <div>
-                  <h3>Stage your Stickman, actions, and timing</h3>
-                  <p>Drag to position, resize with feet anchored, and pick gestures or walking paths.</p>
+                  <h3>Direct position, scale, and actions</h3>
+                  <p>Drag the Stickman across the 9:16 stage with feet anchored as you resize.</p>
                 </div>
               </li>
               <li>
-                <span className="step-num">3</span>
+                <span className="step-num">03</span>
                 <div>
-                  <h3>Preview in 9:16 without starting over</h3>
-                  <p>Play your full sequence live and export the shared scene JSON for MP4 rendering.</p>
+                  <h3>Preview playback and export scene JSON</h3>
+                  <p>Play the full sequence live and save directly to your Express project library.</p>
                 </div>
               </li>
             </ol>
 
             <a href="#/create" className="btn-primary">
-              <span>Build your first story</span>
-              <IconArrowRight size={15} />
+              Build your first story
             </a>
           </div>
 
           <div className="storyboard-mockup">
             <div className="mockup-header">
               <div>
-                <span className="mockup-kicker">Example storyboard</span>
-                <h4>A Stickman survival story</h4>
+                <span className="mockup-kicker">Storyboard preview</span>
+                <h4>The First Night on Mars</h4>
               </div>
               <span className="mockup-pill">3 scenes · 13s</span>
             </div>
@@ -300,21 +239,17 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 5. Widescreen 16:9 Templates Marquee (Real Video Clips) */}
-      <section className="section-block marquee-section">
-        <div className="container section-center-head">
-          <span className="eyebrow">NOT JUST SHORTS</span>
-          <h2 className="section-heading">
-            Widescreen clips for YouTube,
-            <br />
-            <span className="text-muted">in Stickman &amp; Dark Cartoon.</span>
-          </h2>
+      {/* 4. Widescreen 16:9 Clips */}
+      <section className="container section-block">
+        <div className="section-head-left">
+          <span className="section-label">16:9 templates</span>
+          <h2 className="section-heading">Widescreen clips for YouTube</h2>
         </div>
 
-        <div className="marquee-viewport">
-          <div className="marquee-track">
-            {[...MARQUEE_TEMPLATES, ...MARQUEE_TEMPLATES, ...MARQUEE_TEMPLATES].map((tpl, idx) => (
-              <a key={`${tpl.title}-${idx}`} href="#/create" className="marquee-video-card">
+        <div className="wide-clips-grid">
+          {MARQUEE_TEMPLATES.map((tpl) => (
+            <a key={tpl.title} href="#/create" className="wide-clip-card">
+              <div className="wide-clip-media">
                 <video
                   src={tpl.video}
                   autoPlay
@@ -324,20 +259,21 @@ export function LandingPage() {
                   preload="metadata"
                   className="marquee-video-el"
                 />
-                <div className="marquee-video-overlay">
-                  <span className="marquee-tag">{tpl.tag}</span>
-                  <strong>{tpl.title}</strong>
-                </div>
-              </a>
-            ))}
-          </div>
+              </div>
+              <div className="wide-clip-meta">
+                <strong>{tpl.title}</strong>
+                <span>{tpl.tag}</span>
+              </div>
+            </a>
+          ))}
         </div>
       </section>
 
-      {/* 6. FAQ Accordion */}
+      {/* 5. FAQ Accordion */}
       <section className="container section-block faq-section">
-        <div className="section-center-head">
-          <h2 className="section-heading">Before you make your first story</h2>
+        <div className="section-head-left">
+          <span className="section-label">Questions</span>
+          <h2 className="section-heading">Before you start a project</h2>
         </div>
 
         <div className="faq-box">
@@ -361,22 +297,20 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 7. Bottom CTA Banner */}
+      {/* 6. Quiet Bottom CTA */}
       <section className="container section-block">
         <div className="cta-banner">
-          <div className="cta-banner-grid" aria-hidden="true" />
           <div className="cta-banner-inner">
-            <CliporaLogo className="cta-logo" />
-            <h2>
-              Your next story starts here.
-              <br />
-              Make it a Clipora video.
-            </h2>
-            <a href="#/create" className="btn-primary btn-lg">
-              <IconSparkles size={16} />
-              <span>Create a story video</span>
-              <IconArrowRight size={15} />
-            </a>
+            <h2>Ready to stage your next short</h2>
+            <p>Start with Stickman Animation or Dark Cartoon in the scene editor.</p>
+            <div className="hero-ctas">
+              <a href="#/create" className="btn-primary btn-lg">
+                Start a project
+              </a>
+              <a href="#/projects" className="btn-secondary btn-lg">
+                Open projects
+              </a>
+            </div>
           </div>
         </div>
       </section>

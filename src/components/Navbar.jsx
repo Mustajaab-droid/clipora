@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CliporaLogo, IconArrowRight, IconClose, IconMenu, IconMoon, IconSun } from "./Icons";
+import { CliporaLogo, IconClose, IconMenu, IconMoon, IconSun } from "./Icons";
 
 export function Navbar({ route, theme, onToggleTheme }) {
   const [scrolled, setScrolled] = useState(false);
@@ -7,7 +7,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
 
   useEffect(() => {
     function onScroll() {
-      setScrolled(window.scrollY > 18);
+      setScrolled(window.scrollY > 12);
     }
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -26,7 +26,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
 
   return (
     <header className={`site-header ${scrolled ? "is-scrolled" : ""}`}>
-      <div className="nav-shell">
+      <div className="container nav-shell">
         <a href="#/" className="nav-brand" aria-label="Clipora home">
           <CliporaLogo />
         </a>
@@ -56,10 +56,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
           </button>
 
           <a href="#/create" className="btn-primary btn-sm nav-cta">
-            <span>Create video</span>
-            <span className="btn-arrow-circle">
-              <IconArrowRight size={13} />
-            </span>
+            Create video
           </a>
 
           <button
@@ -75,7 +72,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
       </div>
 
       {mobileOpen && (
-        <div className="mobile-drawer">
+        <div className="container mobile-drawer">
           {navItems.map((item) => (
             <a
               key={item.href}
@@ -86,8 +83,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
             </a>
           ))}
           <a href="#/create" className="btn-primary mobile-drawer-cta">
-            <span>Create video</span>
-            <IconArrowRight size={16} />
+            Create video
           </a>
         </div>
       )}
