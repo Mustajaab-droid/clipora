@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { generateProjectAssetsApi, regenerateSceneImageApi } from "../api/aiApi";
+import {
+  generateProjectAssetsApi,
+  regenerateSceneImageApi,
+  renderProjectMp4Api,
+} from "../api/aiApi";
 import {
   BG_MOTIONS,
   BG_PRESETS,
@@ -28,6 +32,9 @@ export function EditorPage({ project, onSave }) {
   const [showExportModal, setShowExportModal] = useState(false);
   const [generatingAssets, setGeneratingAssets] = useState(false);
   const [regeneratingBg, setRegeneratingBg] = useState(false);
+  const [renderingMp4, setRenderingMp4] = useState(false);
+  const [renderedVideoUrl, setRenderedVideoUrl] = useState("");
+  const [renderError, setRenderError] = useState("");
   const [aiStatus, setAiStatus] = useState("");
   const audioRef = useRef(null);
 
@@ -136,6 +143,21 @@ export function EditorPage({ project, onSave }) {
       setAiStatus(`Background regeneration failed: ${err.message}`);
     } finally {
       setRegeneratingBg(false);
+    }
+  }
+
+  async function handleRenderMp4() {
+    if (renderingMp4) return;
+    setRenderingMp4(true);
+    setRenderError("");
+    setRenderedVideoUrl("");
+    try {
+      const result = await renderProjectMp4Api(project.id);
+      setRenderedVideoUrl(result.videoUrl || "");
+    } catch (err) {
+      setRenderError(err.message || "MP4 render failed");
+    } finally {
+      setRenderingMp4(false);
     }
   }
 
@@ -594,10 +616,26 @@ export function EditorPage({ project, onSave }) {
           <div className="modal-card">
             <h2 id="export-title">Export vertical MP4</h2>
             <p>
-              MP4 video rendering (FFmpeg / HyperFrames stitching) is the next Phase 4 step. Your
-              scenes, AI background URLs, and Edge-TTS audio are already stored in Clipora&apos;s
-              shared scene JSON schema.
+              Render all scenes, AI backgrounds, captions, and Edge-TTS voiceovers into a 720×1280
+              (9:16) MP4 using local FFmpeg.
             </p>
+
+            {renderError && (
+              <div className="storage-alert" role="alert">
+                {renderError}
+              </div>
+            )}
+
+            {renderedVideoUrl && (
+              <div style={{ marginBottom: 16 }}>
+                <video
+                  src={renderedVideoUrl}
+                  controls
+                  style={{ width: "100%", maxHeight: 280, borderRadius: 12, background: "#000" }}
+                />
+              </div>
+            )}
+
             <div className="modal-actions">
               <button
                 type="button"
@@ -606,10 +644,29 @@ export function EditorPage({ project, onSave }) {
               >
                 Close
               </button>
-              <button type="button" className="btn-primary" onClick={downloadProjectJson}>
-                <IconDownload size={15} />
-                <span>Download Scene JSON</span>
+              <button type="button" className="btn-secondary" onClick={downloadProjectJson}>
+                <span>Scene JSON</span>
               </button>
+              {renderedVideoUrl ? (
+                <a
+                  href={renderedVideoUrl}
+                  download={`${project.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "clipora-short"}.mp4`}
+                  className="btn-primary"
+                >
+                  <IconDownload size={15} />
+                  <span>Download MP4</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={renderingMp4}
+                  onClick={handleRenderMp4}
+                >
+                  <IconDownload size={15} />
+                  <span>{renderingMp4 ? "Rendering MP4..." : "Render 9:16 MP4"}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

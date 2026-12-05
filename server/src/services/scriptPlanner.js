@@ -120,6 +120,29 @@ function buildLocalFallbackScenes(topic, style, sceneCount) {
 
 export async function planScenesFromTopic({ topic, style = "stickman-animation", sceneCount = 3 }) {
   const count = Math.max(1, Math.min(5, Number(sceneCount) || 3));
+  const colabUrl = process.env.COLAB_LLM_URL?.trim().replace(/\/+$/, "");
+
+  if (colabUrl) {
+    try {
+      const res = await fetch(`${colabUrl}/plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, style, sceneCount: count }),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!res.ok) throw new Error(`Colab HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data?.scenes) && data.scenes.length > 0) {
+        return {
+          provider: data.provider || "colab-qwen3-4b",
+          scenes: data.scenes.slice(0, count).map((item, idx) => sanitizeScene(item, idx, style)),
+        };
+      }
+    } catch (err) {
+      console.warn(`[ai:plan] Colab failed (${err.message}), falling back`);
+    }
+  }
+
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {

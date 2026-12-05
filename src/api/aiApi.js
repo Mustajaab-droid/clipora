@@ -22,3 +22,7 @@ export async function generateProjectAssetsApi(projectId, force = false) {
 export async function regenerateSceneImageApi({ projectId, scene, style }) {
   return postJson("/api/ai/regenerate-image", { projectId, scene, style });
 }
+
+export async function renderProjectMp4Api(projectId) {
+  return postJson(`/api/render/${encodeURIComponent(projectId)}`, {});
+}
