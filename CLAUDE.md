@@ -41,4 +41,4 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 - No login/JWT (ask before adding).
 - Fish Audio and FLUX.2 klein not yet tested live with real keys.
 - Suggested, not built: per-scene zoom/pan motion (`bgMotion` exists but renderer ignores it), crossfades, voice picker.
-- Git: the repo's `origin` currently points to Zain's repo (MZainSaeed/clipora). The user wants their own repo under Mustajaab-droid.
+- Git: `origin` is the user's repo (Mustajaab-droid/clipora, branch `main`). Zain's original repo is kept as the `zain` remote (MZainSaeed/clipora).
