@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { STATUSES } from "../validation/project.js";
 
 const CharacterSchema = new mongoose.Schema(
   {
@@ -15,8 +16,17 @@ const CharacterSchema = new mongoose.Schema(
 const SceneSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
-    title: { type: String, default: "Untitled scene" },
-    duration: { type: Number, default: 4, min: 1, max: 20 },
+    title: { type: String, default: "Untitled scene", maxlength: 80 },
+    visual: { camera: String, palette: String, characters: String },
+    imageError: String,
+    imageInstructions: { type: String, maxlength: 600 },
+    imageSource: { type: String, enum: ["generated", "upload"] },
+    voiceError: String,
+    voiceSource: { type: String, enum: ["fish", "edge"] },
+    audioDuration: Number,
+    audioStart: Number,
+    // Recorded-voice cuts can be as short as 0.1 s and a scene can hold up to the 11-minute recording.
+    duration: { type: Number, default: 4, min: 0.1, max: 660 },
     caption: { type: String, default: "" },
     narration: { type: String, default: "" },
     imagePrompt: { type: String, default: "" },
@@ -35,11 +45,12 @@ const ProjectSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 80 },
     topic: { type: String, required: true, trim: true, maxlength: 500 },
     style: { type: String, default: "stickman-animation" },
-    status: {
-      type: String,
-      enum: ["draft", "pending", "generating", "rendering", "completed", "failed"],
-      default: "draft",
-    },
+    aspectRatio: { type: String, enum: ["9:16", "16:9"], default: "9:16" },
+    recording: { id: String, duration: Number, coverage: Number },
+    sourceScript: String,
+    targetSeconds: Number,
+    plannerProvider: String,
+    status: { type: String, enum: STATUSES, default: "draft" },
     scenes: { type: [SceneSchema], default: [] },
   },
   { timestamps: true }

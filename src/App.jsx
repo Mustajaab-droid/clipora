@@ -26,7 +26,7 @@ export function App() {
   const [projects, setProjects] = useState(readProjects);
   const [syncMode, setSyncMode] = useState("local"); // "mongodb" | "file" | "local"
   const [storageError, setStorageError] = useState("");
-  const saveTimerRef = useRef(null);
+  const saveTimersRef = useRef({});
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -46,7 +46,8 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // Load projects from Express backend on mount (fallback to localStorage if offline)
+  // Load projects from the Express backend on mount and merge them with this browser's copy.
+  // The newer copy of each project wins; projects that exist only here are uploaded.
   useEffect(() => {
     let cancelled = false;
     async function syncFromBackend() {
@@ -54,13 +55,22 @@ export function App() {
         const [health, remote] = await Promise.all([fetchHealth(), fetchProjects()]);
         if (cancelled) return;
         setSyncMode(health.storage || "file");
-        if (remote.length > 0) {
-          setProjects(writeProjects(remote));
-        } else {
-          const localList = readProjects();
-          if (localList.length > 0) {
-            await Promise.all(localList.map((p) => createProjectApi(p).catch(() => null)));
-          }
+        const localList = readProjects();
+        const remoteById = new Map(remote.map((p) => [p.id, p]));
+        const localById = new Map(localList.map((p) => [p.id, p]));
+        const time = (p) => new Date(p?.updatedAt || 0).getTime();
+        const merged = [...new Set([...remoteById.keys(), ...localById.keys()])]
+          .map((id) => (time(localById.get(id)) > time(remoteById.get(id)) ? localById.get(id) : remoteById.get(id) || localById.get(id)))
+          .sort((a, b) => time(b) - time(a));
+        persistLocal(merged);
+        const failures = await Promise.all(localList.map((p) => {
+          const server = remoteById.get(p.id);
+          if (!server) return createProjectApi(p).then(() => false, () => true);
+          if (time(p) > time(server)) return updateProjectApi(p).then(() => false, () => true);
+          return false;
+        }));
+        if (!cancelled && failures.some(Boolean)) {
+          setStorageError("Some projects could not be synced to the server. They are still saved in this browser.");
         }
       } catch {
         if (!cancelled) setSyncMode("local");
@@ -71,6 +81,10 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  function reportSyncError(error) {
+    setStorageError(`Not synced to the server: ${error.message}. Changes are saved in this browser.`);
+  }
 
   function persistLocal(nextList) {
     try {
@@ -93,11 +107,15 @@ export function App() {
     if (!ok) return false;
 
     if (syncMode !== "local") {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        const fn = exists ? updateProjectApi : createProjectApi;
-        fn(project).catch(() => {});
-      }, 250);
+      if (!exists) {
+        createProjectApi(project).catch(reportSyncError);
+      } else {
+        clearTimeout(saveTimersRef.current[project.id]);
+        saveTimersRef.current[project.id] = setTimeout(() => {
+          delete saveTimersRef.current[project.id];
+          updateProjectApi(project).catch(reportSyncError);
+        }, 250);
+      }
     }
     return true;
   }
@@ -105,7 +123,8 @@ export function App() {
   function handleDeleteProject(id) {
     persistLocal(projects.filter((p) => p.id !== id));
     if (syncMode !== "local") {
-      deleteProjectApi(id).catch(() => {});
+      clearTimeout(saveTimersRef.current[id]);
+      deleteProjectApi(id).catch(reportSyncError);
     }
   }
 
@@ -115,17 +134,22 @@ export function App() {
     const copy = {
       ...source,
       id: crypto.randomUUID(),
+      recording: null,
       title: `${source.title} (Copy)`,
       updatedAt: new Date().toISOString(),
       scenes: source.scenes.map((s) => ({
         ...s,
         id: crypto.randomUUID(),
+        ...(source.recording?.id ? { audioUrl: "", audioStart: null, audioDuration: null } : {}),
         character: { ...s.character },
       })),
     };
     persistLocal([copy, ...projects]);
     if (syncMode !== "local") {
-      createProjectApi(copy).catch(() => {});
+      // The server copies the original's media into the new project; keep its returned URLs.
+      createProjectApi(copy)
+        .then((saved) => setProjects((current) => writeProjects(current.map((p) => (p.id === saved.id ? saved : p)))))
+        .catch(reportSyncError);
     }
   }
 
@@ -133,7 +157,7 @@ export function App() {
     const demo = createDemoProject();
     persistLocal([demo, ...projects]);
     if (syncMode !== "local") {
-      createProjectApi(demo).catch(() => {});
+      createProjectApi(demo).catch(reportSyncError);
     }
   }
 
@@ -158,6 +182,7 @@ export function App() {
   } else if (route === "/create") {
     content = (
       <CreateProjectPage
+        recentOpenings={projects.filter((p) => !p.sourceScript).slice(0, 5).map((p) => p.scenes[0]?.narration).filter(Boolean)}
         onCreate={(project) => {
           if (handleSaveProject(project)) {
             window.location.hash = `/editor/${project.id}`;
@@ -186,7 +211,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${activeProject ? "is-editor" : ""}`}>
       <Navbar
         route={route}
         theme={theme}
@@ -200,7 +225,7 @@ export function App() {
         </div>
       )}
       {content}
-      <Footer />
+      {!activeProject && <Footer />}
     </div>
   );
 }

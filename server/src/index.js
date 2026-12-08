@@ -1,44 +1,89 @@
 import "dotenv/config";
 import cors from "cors";
 import express from "express";
+import rateLimit from "express-rate-limit";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectDatabase, getStorageMode } from "./config/db.js";
 import projectsRouter from "./routes/projects.js";
 import aiRouter from "./routes/ai.js";
 import renderRouter from "./routes/render.js";
+import { ASSETS_DIR, RENDERED_DIR } from "./storage/projectFiles.js";
+import { resetInterruptedStatuses } from "./storage/startup.js";
+import { voiceProvider } from "./services/voiceoverGenerator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const app = express();
+const DIST_DIR = path.resolve(__dirname, process.env.CLIENT_DIST || "../../dist");
 const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors());
-app.use(express.json({ limit: "2mb" }));
-app.use("/assets", express.static(path.resolve(__dirname, "../public/assets")));
-app.use("/videos", express.static(path.resolve(__dirname, "../public/videos")));
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
 
-app.get("/api/health", (_req, res) => {
-  res.json({
-    ok: true,
-    service: "clipora-server",
-    storage: getStorageMode(),
+  // Only the configured frontend origins may call the API from a browser.
+  // In production the frontend is served by this server, so no CORS is needed.
+  const origins = (process.env.CLIENT_URL || "").split(",").map(item => item.trim()).filter(Boolean);
+  app.use(cors({ origin: origins.length ? origins : false }));
+  app.use(express.json({ limit: "2mb" }));
+
+  const limiter = (windowMinutes, limit) => rateLimit({
+    windowMs: windowMinutes * 60 * 1000,
+    limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "Too many requests. Please wait and try again." },
   });
-});
+  app.use("/api", limiter(15, Number(process.env.RATE_LIMIT_API) || 600));
+  // Stricter limits on the routes that spend AI provider quota or CPU time.
+  const aiLimiter = limiter(15, Number(process.env.RATE_LIMIT_AI) || 60);
+  const renderLimiter = limiter(15, Number(process.env.RATE_LIMIT_RENDER) || 10);
+  app.use("/api/ai", (req, res, next) => (req.method === "GET" ? next() : aiLimiter(req, res, next)));
+  app.use("/api/render", (req, res, next) => (req.method === "GET" ? next() : renderLimiter(req, res, next)));
 
-app.use("/api/projects", projectsRouter);
-app.use("/api/ai", aiRouter);
-app.use("/api/render", renderRouter);
+  app.use("/assets", express.static(ASSETS_DIR));
+  app.use("/rendered", express.static(RENDERED_DIR));
 
-app.use((err, _req, res, _next) => {
-  console.error("[server error]", err);
-  res.status(500).json({ error: err.message || "Internal server error" });
-});
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      service: "clipora-server",
+      storage: getStorageMode(),
+      voice: voiceProvider() === "fish" ? "Fish Audio" : "Edge TTS",
+    });
+  });
+
+  app.use("/api/projects", projectsRouter);
+  app.use("/api/ai", aiRouter);
+  app.use("/api/render", renderRouter);
+  app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+
+  // Production: serve the built React app from the same origin as the API.
+  if (existsSync(path.join(DIST_DIR, "index.html"))) {
+    app.use(express.static(DIST_DIR, { index: false }));
+    app.get(/^\/(?!api\/|assets\/|rendered\/).*/, (_req, res) => res.sendFile(path.join(DIST_DIR, "index.html")));
+  }
+
+  app.use((err, _req, res, _next) => {
+    const status = err.status || err.statusCode || 500;
+    if (status >= 500) console.error("[server error]", err);
+    res.status(status).json({ error: err.message || "Internal server error" });
+  });
+  return app;
+}
 
 async function start() {
   await connectDatabase();
-  app.listen(PORT, () => {
+  await resetInterruptedStatuses();
+  createApp().listen(PORT, () => {
     console.log(`[clipora-server] Listening on http://localhost:${PORT} (storage: ${getStorageMode()})`);
   });
 }
 
-start();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  start().catch(error => {
+    console.error("[clipora-server] Failed to start", error);
+    process.exit(1);
+  });
+}

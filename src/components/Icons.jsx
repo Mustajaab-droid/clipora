@@ -139,3 +139,39 @@ export function IconSparkles({ size = 15 }) {
     </svg>
   );
 }
+
+function strokeIcon(size, children) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+export function IconArrowUp({ size = 15 }) {
+  return strokeIcon(size, <path d="M12 19V5M5 12l7-7 7 7" />);
+}
+
+export function IconArrowDown({ size = 15 }) {
+  return strokeIcon(size, <path d="M12 5v14M19 12l-7 7-7-7" />);
+}
+
+export function IconUpload({ size = 15 }) {
+  return strokeIcon(size, <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M17 8l-5-5-5 5M12 3v12" /></>);
+}
+
+export function IconRefresh({ size = 15 }) {
+  return strokeIcon(size, <><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5M3 21v-5h5" /></>);
+}
+
+export function IconSkipBack({ size = 16 }) {
+  return strokeIcon(size, <><path d="M19 20L9 12l10-8v16z" /><path d="M5 19V5" /></>);
+}
+
+export function IconSkipForward({ size = 16 }) {
+  return strokeIcon(size, <><path d="M5 4l10 8-10 8V4z" /><path d="M19 5v14" /></>);
+}
+
+export function IconMic({ size = 15 }) {
+  return strokeIcon(size, <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4" /></>);
+}

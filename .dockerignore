@@ -1,0 +1,13 @@
+**/node_modules
+dist
+.git
+.github
+**/.env
+server/data
+server/public/assets
+server/public/rendered
+server/.whisper-models
+server/.whisper-deps
+server/test
+colab
+*.log

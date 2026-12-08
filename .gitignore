@@ -1,9 +1,10 @@
 node_modules/
 dist/
-server/node_modules/
-server/.env
 .env
+server/.env
 server/data/
 server/public/assets/
-server/public/videos/
+server/public/rendered/
+server/.whisper-deps/
+server/.whisper-models/
 *.log

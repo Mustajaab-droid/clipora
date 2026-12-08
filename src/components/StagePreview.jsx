@@ -2,18 +2,79 @@ import React, { useRef, useState } from "react";
 import { BG_PRESETS } from "../data/schema";
 import { StickmanRig } from "./StickmanRig";
 
+function SceneScenery({ presetId }) {
+  if (presetId === "city") {
+    return (
+      <svg className="stage-scenery" viewBox="0 0 360 640" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <circle cx="285" cy="95" r="28" fill="#e2e8f0" opacity="0.85" />
+        <g fill="#0f172a" opacity="0.72">
+          <rect x="0" y="340" width="68" height="300" />
+          <rect x="64" y="290" width="76" height="350" />
+          <rect x="148" y="360" width="60" height="280" />
+          <rect x="214" y="260" width="82" height="380" />
+          <rect x="302" y="320" width="58" height="320" />
+        </g>
+        <g fill="#fde68a" opacity="0.75">
+          <rect x="82" y="315" width="12" height="16" />
+          <rect x="108" y="315" width="12" height="16" />
+          <rect x="82" y="348" width="12" height="16" />
+          <rect x="234" y="290" width="14" height="18" />
+          <rect x="262" y="290" width="14" height="18" />
+          <rect x="234" y="328" width="14" height="18" />
+        </g>
+      </svg>
+    );
+  }
+
+  if (presetId === "space") {
+    return (
+      <svg className="stage-scenery" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <g fill="#ffffff" opacity="0.75">
+          <circle cx="48" cy="70" r="2" />
+          <circle cx="120" cy="110" r="1.5" />
+          <circle cx="210" cy="55" r="2.2" />
+          <circle cx="305" cy="95" r="1.8" />
+          <circle cx="75" cy="190" r="1.4" />
+          <circle cx="265" cy="180" r="2" />
+          <circle cx="160" cy="145" r="1.3" />
+        </g>
+        <circle cx="270" cy="130" r="42" fill="#3b82f6" opacity="0.28" />
+        <ellipse cx="270" cy="130" rx="64" ry="12" fill="none" stroke="#93c5fd" strokeWidth="2" opacity="0.45" transform="rotate(-14 270 130)" />
+      </svg>
+    );
+  }
+
+  if (presetId === "studio") {
+    return (
+      <svg className="stage-scenery" viewBox="0 0 360 640" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <polygon points="180,20 45,480 315,480" fill="#ffffff" opacity="0.22" />
+        <rect x="166" y="0" width="28" height="24" rx="4" fill="#78350f" opacity="0.6" />
+      </svg>
+    );
+  }
+
+  if (presetId === "meadow") {
+    return (
+      <svg className="stage-scenery" viewBox="0 0 360 640" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <circle cx="80" cy="95" r="34" fill="#fef08a" opacity="0.9" />
+        <path d="M0 440 Q110 385 220 435 T360 420 L360 640 L0 640 Z" fill="#10b981" opacity="0.45" />
+      </svg>
+    );
+  }
+
+  return null;
+}
+
 /**
  * Reusable 9:16 Vertical Stage Preview
- * Supports:
- * - Drag-to-move character (feet-anchored)
- * - 6 background presets + subtle pan/zoom motion
- * - Live caption overlay
  */
 export function StagePreview({
   scene,
   playing = true,
   onMove,
+  illustrationOnly = false,
   compact = false,
+  aspectRatio = "9:16",
   className = "",
 }) {
   const stageRef = useRef(null);
@@ -60,13 +121,12 @@ export function StagePreview({
   return (
     <div
       ref={stageRef}
-      className={`stage-9-16 ${playing ? "is-playing" : "is-paused"} ${compact ? "is-compact" : ""} ${className}`}
+      className={`stage-9-16 ${aspectRatio === "16:9" ? "is-landscape" : ""} ${playing ? "is-playing" : "is-paused"} ${compact ? "is-compact" : ""} ${className}`}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {/* Background Layer with AI image (if generated) or preset gradient + pan/zoom */}
       <div
-        className={`stage-backdrop motion-${bgMotion}`}
+        className={`stage-backdrop motion-${illustrationOnly ? "none" : bgMotion}`}
         style={{ background: preset.gradient }}
       >
         {scene.imageUrl ? (
@@ -74,16 +134,15 @@ export function StagePreview({
         ) : (
           <>
             <div className="stage-orb" />
+            <SceneScenery presetId={preset.id} />
             <div className="stage-horizon" style={{ background: preset.floor }} />
           </>
         )}
       </div>
 
-      {/* Center alignment guide when dragging */}
       {dragging && <div className="stage-guide-v" aria-hidden="true" />}
 
-      {/* Feet-anchored Character Container */}
-      <div
+      {!illustrationOnly && <div
         className={`stage-character ${onMove ? "is-draggable" : ""} ${
           char.action === "walk" && playing ? "is-walking-across" : ""
         }`}
@@ -98,9 +157,8 @@ export function StagePreview({
         title={onMove ? "Drag to reposition character" : undefined}
       >
         <StickmanRig action={char.action} expression={char.expression} />
-      </div>
+      </div>}
 
-      {/* Caption Overlay */}
       {scene.caption && (
         <div className="stage-caption-wrap">
           <span className="stage-caption">{scene.caption}</span>

@@ -1,29 +1,21 @@
 import { defineConfig } from "vite";
 
+// Development only: forward API and server media requests to the Express server.
+// In production Express serves the built app, the API and media from one origin.
+const backend = { target: "http://localhost:5000", changeOrigin: true };
+
 export default defineConfig({
+  // Built JS/CSS go to /static so they never collide with the server's /assets media route.
+  build: { assetsDir: "static" },
   server: {
     port: 5173,
+    // Don't watch the API folder: its rendered videos and uploads change while the app runs,
+    // and a locked .mp4 on Windows crashes the watcher (EBUSY).
+    watch: { ignored: ["**/server/**"] },
     proxy: {
-      "/api": {
-        target: "http://localhost:5000",
-        changeOrigin: true,
-      },
-      "/assets": {
-        target: "http://localhost:5000",
-        changeOrigin: true,
-      },
-      "/videos": {
-        target: "http://localhost:5000",
-        changeOrigin: true,
-        bypass(req) {
-          // Serve frontend static clips from public/videos/, proxy rendered project MP4s if not found?
-          // Better: only proxy /videos/ when it's a rendered UUID.mp4 or let express handle /rendered-videos!
-          if (req.url && /^\/videos\/[0-9a-f-]{36}\.mp4/i.test(req.url)) {
-            return undefined;
-          }
-          return req.url;
-        },
-      },
+      "/api": backend,
+      "/assets": backend,
+      "/rendered": backend,
     },
   },
 });

@@ -1,19 +1,16 @@
+import { recordingPath } from "./recordedVoice.js";
+import { measureAudioDuration } from "./audioDuration.js";
+import { ASSETS_DIR, RENDERED_DIR } from "../storage/projectFiles.js";
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import ffmpeg from "fluent-ffmpeg";
-import ffmpegPath from "ffmpeg-static";
+import { ffmpegPath, hasDrawtext } from "./ffmpegBinary.js";
 
-if (ffmpegPath) {
-  ffmpeg.setFfmpegPath(ffmpegPath);
-}
+ffmpeg.setFfmpegPath(ffmpegPath);
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.resolve(__dirname, "../../public");
-const ASSETS_DIR = path.join(PUBLIC_DIR, "assets");
-const VIDEOS_DIR = path.join(PUBLIC_DIR, "videos");
-
+const FPS = 30;
 const PRESET_HEX = {
   mars: "#6488bd",
   city: "#1e293b",
@@ -23,36 +20,48 @@ const PRESET_HEX = {
   paper: "#94a3b8",
 };
 
-function escapeDrawtext(text) {
-  return String(text || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/:/g, "\\:")
-    .replace(/'/g, "\\'")
-    .replace(/\n/g, " ");
+// Font for burned-in captions. Set CAPTION_FONT to a .ttf path; otherwise common
+// Linux, macOS and Windows locations are tried.
+const FONT_CANDIDATES = [
+  process.env.CAPTION_FONT,
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+  "/System/Library/Fonts/Supplemental/Arial.ttf",
+  "C:/Windows/Fonts/arial.ttf",
+].filter(Boolean);
+
+// Quotes a value for use inside an FFmpeg filter option.
+function filterPath(file) {
+  return "'" + file.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "'\\''") + "'";
 }
 
-function getArialFontFilter() {
-  const winArial = "C:/Windows/Fonts/arial.ttf";
-  if (existsSync(winArial)) {
-    return "fontfile='C\\:/Windows/Fonts/arial.ttf':";
+function captionFont() {
+  if (!hasDrawtext()) {
+    throw new Error("This FFmpeg build cannot draw captions (no drawtext filter). Install FFmpeg (for example apt install ffmpeg) and set FFMPEG_PATH in server/.env, or remove the captions.");
   }
-  return "";
+  const font = FONT_CANDIDATES.find(file => existsSync(file));
+  if (!font) {
+    throw new Error("No caption font found. Install a TrueType font (for example fonts-dejavu-core) or set CAPTION_FONT in server/.env.");
+  }
+  return font;
 }
 
-function resolveAssetPath(urlPath) {
-  if (!urlPath) return null;
+// Only files inside public/assets may be used as render inputs.
+export function resolveAssetPath(urlPath) {
+  if (typeof urlPath !== "string" || !urlPath) return null;
   const clean = urlPath.split("?")[0].replace(/^\/+/, "");
-  if (clean.startsWith("assets/")) {
-    const full = path.join(PUBLIC_DIR, clean);
-    return existsSync(full) ? full : null;
-  }
-  return null;
+  const full = path.resolve(ASSETS_DIR, "..", clean);
+  if (!full.startsWith(ASSETS_DIR + path.sep)) return null;
+  return existsSync(full) ? full : null;
 }
 
-function renderSceneSegment({ projectId, scene, index, tempDir }) {
+function renderSceneSegment({ scene, index, frames, tempDir, aspectRatio = "9:16" }) {
   return new Promise((resolve, reject) => {
-    const duration = Math.max(2, Math.min(20, Number(scene.duration) || 4));
-    const outPath = path.join(tempDir, `seg-${String(index).padStart(2, "0")}.mp4`);
+    const duration = frames / FPS;
+    const isLandscape = aspectRatio === "16:9";
+    const width = isLandscape ? 1280 : 720;
+    const height = isLandscape ? 720 : 1280;
+    const outPath = path.join(tempDir, `seg-${String(index).padStart(3, "0")}.mp4`);
     const imagePath = resolveAssetPath(scene.imageUrl);
     const audioPath = resolveAssetPath(scene.audioUrl);
     const fallbackColor = PRESET_HEX[scene.bgPreset] || "#1e293b";
@@ -60,10 +69,10 @@ function renderSceneSegment({ projectId, scene, index, tempDir }) {
     const cmd = ffmpeg();
 
     if (imagePath) {
-      cmd.input(imagePath).inputOptions(["-loop 1", `-t ${duration}`]);
+      cmd.input(imagePath).inputOptions(["-loop 1", `-framerate ${FPS}`, `-t ${duration}`]);
     } else {
       cmd
-        .input(`color=c=${fallbackColor}:s=720x1280:r=30`)
+        .input(`color=c=${fallbackColor}:s=${width}x${height}:r=${FPS}`)
         .inputOptions(["-f lavfi", `-t ${duration}`]);
     }
 
@@ -76,16 +85,20 @@ function renderSceneSegment({ projectId, scene, index, tempDir }) {
     }
 
     const vfParts = [
-      "scale=720:1280:force_original_aspect_ratio=increase",
-      "crop=720:1280",
+      `scale=${width}:${height}:force_original_aspect_ratio=increase`,
+      `crop=${width}:${height}`,
       "setsar=1",
     ];
 
-    if (scene.caption?.trim()) {
-      const fontSpec = getArialFontFilter();
-      const safeCaption = escapeDrawtext(scene.caption.trim().slice(0, 72));
+    const caption = scene.caption?.trim().replace(/\s+/g, " ").slice(0, 72);
+    if (caption) {
+      // The caption is read from a file so quotes, colons and % signs cannot break the filter.
+      const textFile = path.join(tempDir, `caption-${index}.txt`);
+      writeFileSync(textFile, caption, "utf8");
+      const yPos = isLandscape ? "h-110" : "h-190";
       vfParts.push(
-        `drawtext=${fontSpec}text='${safeCaption}':fontcolor=white:fontsize=30:box=1:boxcolor=black@0.68:boxborderw=14:x=(w-text_w)/2:y=h-190`
+        `drawtext=fontfile=${filterPath(captionFont())}:textfile=${filterPath(textFile)}:expansion=none:` +
+        `fontcolor=white:fontsize=30:box=1:boxcolor=black@0.68:boxborderw=14:x=(w-text_w)/2:y=${yPos}`
       );
     }
 
@@ -95,16 +108,20 @@ function renderSceneSegment({ projectId, scene, index, tempDir }) {
         "-map 1:a:0",
         "-vf",
         vfParts.join(","),
+        // An exact frame count keeps every scene on the frame grid, so total length matches the audio.
+        "-frames:v",
+        String(frames),
         "-t",
         String(duration),
-        "-r 30",
+        `-r ${FPS}`,
         "-c:v libx264",
         "-pix_fmt yuv420p",
         "-preset veryfast",
         "-c:a aac",
         "-ar 44100",
         "-ac 2",
-        "-shortest",
+        "-af",
+        "apad",
       ])
       .output(outPath)
       .on("end", () => resolve(outPath))
@@ -113,22 +130,36 @@ function renderSceneSegment({ projectId, scene, index, tempDir }) {
   });
 }
 
-function concatSegments(segmentPaths, finalPath, tempDir) {
-  return new Promise(async (resolve, reject) => {
-    const listFile = path.join(tempDir, "concat.txt");
-    const content = segmentPaths
-      .map((p) => `file '${p.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`)
-      .join("\n");
-    await fs.writeFile(listFile, content, "utf8");
+async function concatSegments(segmentPaths, finalPath, tempDir, videoOnly) {
+  const listFile = path.join(tempDir, "concat.txt");
+  const content = segmentPaths
+    .map((p) => `file '${p.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`)
+    .join("\n");
+  await fs.writeFile(listFile, content, "utf8");
 
+  await new Promise((resolve, reject) => {
     ffmpeg()
       .input(listFile)
       .inputOptions(["-f concat", "-safe 0"])
-      .outputOptions(["-c copy", "-movflags +faststart"])
+      .outputOptions(videoOnly ? ["-map 0:v:0", "-c copy"] : ["-c copy", "-movflags +faststart"])
       .output(finalPath)
-      .on("end", () => resolve(finalPath))
-      .on("error", (err) => reject(err))
+      .on("end", resolve)
+      .on("error", reject)
       .run();
+  });
+}
+
+// Converts scene durations to whole frame counts using cumulative rounding,
+// so rounding errors never add up across scenes.
+export function frameCounts(durations) {
+  let elapsed = 0;
+  let previousFrame = 0;
+  return durations.map(duration => {
+    elapsed += duration;
+    const endFrame = Math.max(previousFrame + 1, Math.round(elapsed * FPS));
+    const frames = endFrame - previousFrame;
+    previousFrame = endFrame;
+    return frames;
   });
 }
 
@@ -137,34 +168,63 @@ export async function renderProjectMp4(project) {
   if (scenes.length === 0) {
     throw new Error("Project has no scenes to render");
   }
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(project.id)) throw new Error("Invalid project id");
 
-  await fs.mkdir(VIDEOS_DIR, { recursive: true });
-  await fs.mkdir(ASSETS_DIR, { recursive: true });
-
-  const tempDir = path.join(VIDEOS_DIR, `_tmp_${project.id}`);
-  await fs.rm(tempDir, { recursive: true, force: true });
-  await fs.mkdir(tempDir, { recursive: true });
+  await fs.mkdir(RENDERED_DIR, { recursive: true });
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "clipora-render-"));
 
   try {
+    const durations = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const scene = scenes[i];
+      const audioPath = resolveAssetPath(scene.audioUrl);
+      if (!resolveAssetPath(scene.imageUrl) || !audioPath) {
+        throw new Error(`Generate the illustration and voiceover for scene ${i + 1} before exporting.`);
+      }
+      const audioDuration = project.recording?.id ? scene.audioDuration : await measureAudioDuration(audioPath);
+      if (!(audioDuration > 0)) throw new Error("Apply recording timestamps before exporting.");
+      durations.push(audioDuration);
+    }
+    // Fail early with a clear message instead of halfway through the render.
+    if (scenes.some(scene => scene.caption?.trim())) captionFont();
+
+    const frames = frameCounts(durations);
     const segments = [];
     for (let i = 0; i < scenes.length; i++) {
-      const seg = await renderSceneSegment({
-        projectId: project.id,
+      segments.push(await renderSceneSegment({
         scene: scenes[i],
         index: i,
+        frames: frames[i],
         tempDir,
+        aspectRatio: project.aspectRatio || "9:16",
+      }));
+    }
+
+    const finalPath = path.join(RENDERED_DIR, `${project.id}.mp4`);
+    const assembledPath = path.join(tempDir, "assembled.mp4");
+    const outputTemp = path.join(tempDir, "final.mp4");
+
+    if (project.recording?.id) {
+      // Video track from the scenes, audio from the original recording in one piece.
+      await concatSegments(segments, assembledPath, tempDir, true);
+      const master = recordingPath(project.id, project.recording.id);
+      await new Promise((resolve, reject) => {
+        ffmpeg().input(assembledPath).input(master)
+          .outputOptions(["-map 0:v:0", "-map 1:a:0", "-c:v copy", "-c:a aac", "-shortest", "-movflags +faststart"])
+          .output(outputTemp).on("end", resolve).on("error", reject).run();
       });
-      segments.push(seg);
-    }
-
-    const finalPath = path.join(VIDEOS_DIR, `${project.id}.mp4`);
-    if (segments.length === 1) {
-      await fs.copyFile(segments[0], finalPath);
+    } else if (segments.length === 1) {
+      await new Promise((resolve, reject) => {
+        ffmpeg().input(segments[0]).outputOptions(["-c copy", "-movflags +faststart"])
+          .output(outputTemp).on("end", resolve).on("error", reject).run();
+      });
     } else {
-      await concatSegments(segments, finalPath, tempDir);
+      await concatSegments(segments, outputTemp, tempDir, false);
     }
+    // Copy into place last so a failed render never leaves a half-written public file.
+    await fs.copyFile(outputTemp, finalPath);
 
-    return `/videos/${project.id}.mp4?v=${Date.now()}`;
+    return `/rendered/${project.id}.mp4?v=${Date.now()}`;
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }

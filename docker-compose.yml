@@ -1,0 +1,28 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    ports:
+      - "5000:5000"
+    env_file:
+      - server/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/clipora
+    volumes:
+      - app-data:/data
+      - app-assets:/app/server/public/assets
+      - app-rendered:/app/server/public/rendered
+
+volumes:
+  mongo-data:
+  app-data:
+  app-assets:
+  app-rendered:
