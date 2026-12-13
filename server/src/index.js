@@ -28,9 +28,16 @@ export function createApp() {
   if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
 
   // Only the configured frontend origins may call the API from a browser.
-  // In production the frontend is served by this server, so no CORS is needed.
-  const origins = (process.env.CLIENT_URL || "").split(",").map(item => item.trim()).filter(Boolean);
-  app.use(cors({ origin: origins.length ? origins : false }));
+  // Needed when the frontend is on another site (for example Vercel). When this server serves the built
+  // frontend itself (Docker on one address), leave CLIENT_URL empty.
+  // Example: CLIENT_URL=https://clipora.vercel.app,http://localhost:5173 (a trailing / is ignored).
+  const origins = (process.env.CLIENT_URL || "").split(",").map(item => item.trim().replace(/\/+$/, "")).filter(Boolean);
+  // Login uses a bearer token header, not cookies, so no credentials mode is needed across sites.
+  app.use(cors({
+    origin: origins.length ? origins : false,
+    allowedHeaders: ["Content-Type", "Authorization"],
+    maxAge: 600,
+  }));
   app.use(express.json({ limit: "2mb" }));
 
   const limiter = (windowMinutes, limit) => rateLimit({
@@ -88,6 +95,12 @@ export function createApp() {
 
 async function start() {
   await connectDatabase();
+  // Hosts such as Render's free plan wipe local files on every restart: warn when data would only live there.
+  if (process.env.NODE_ENV === "production") {
+    if (getStorageMode() !== "mongodb") console.warn("[deploy] MongoDB is not connected: projects and accounts are saved to local files that a restart can erase. Set MONGODB_URI (and MONGODB_REQUIRED=true).");
+    if (!cloudEnabled()) console.warn("[deploy] Cloudinary is not configured: images, voices and videos are saved to local disk that a restart can erase.");
+    if (!process.env.JWT_SECRET?.trim()) console.warn("[deploy] JWT_SECRET is not set: everyone is logged out whenever the local data folder is erased.");
+  }
   await resetInterruptedStatuses();
   createApp().listen(PORT, () => {
     console.log(`[clipora-server] Listening on http://localhost:${PORT} (storage: ${getStorageMode()})`);

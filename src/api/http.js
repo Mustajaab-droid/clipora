@@ -7,7 +7,16 @@
 const TOKEN_KEY = "clipora.token";
 const USER_KEY = "clipora.user";
 
-export const OFFLINE_MESSAGE = "Backend server is offline (port 5000). Start it with “cd server && npm run dev” and try again.";
+// Where the API lives. Empty (local development): relative /api paths, which Vite proxies to port 5000.
+// Deployed frontend (for example on Vercel): VITE_API_URL is the backend address, such as https://clipora-api.onrender.com
+export const API_BASE = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+
+// Full address of an API path such as "/api/projects".
+export const apiUrl = path => API_BASE + path;
+
+export const OFFLINE_MESSAGE = API_BASE
+  ? "The server is not responding. On free hosting it sleeps when unused and takes about a minute to wake up. Try again shortly."
+  : "Backend server is offline (port 5000). Start it with “cd server && npm run dev” and try again.";
 
 export class ApiError extends Error {
   constructor(message, status = 0) {
@@ -55,7 +64,7 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
-// Vite answers with an empty 500/502/504 when it cannot reach the API on port 5000.
+// Vite answers with an empty 500/502/504 when it cannot reach the API on port 5000; a waking host answers 502/503.
 const PROXY_DOWN = new Set([500, 502, 503, 504]);
 
 /**
@@ -83,7 +92,7 @@ export async function apiFetch(path, { method = "GET", json, body, auth = true, 
 
   let res;
   try {
-    res = await fetch(path, {
+    res = await fetch(apiUrl(path), {
       method, headers, body: payload, cache,
       signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });

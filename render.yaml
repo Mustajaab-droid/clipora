@@ -1,0 +1,98 @@
+# Render Blueprint for the Clipora API (Docker, free plan). Render → New → Blueprint → pick this repo.
+# Variables marked "sync: false" are secrets or site-specific: Render asks for their values when the
+# Blueprint is first created, and they are never stored in this file. Change them later in the dashboard.
+# The frontend is deployed separately on Vercel with VITE_API_URL set to this service's address.
+services:
+  - type: web
+    name: clipora-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      # ---- Database (MongoDB Atlas). Required: Render's disk is erased on every restart. ----
+      - key: MONGODB_URI
+        sync: false
+      # Database name inside the cluster (leave empty to use the name in MONGODB_URI).
+      - key: MONGODB_DB_NAME
+        sync: false
+      # Stop instead of silently saving to the temporary disk when MongoDB cannot connect.
+      - key: MONGODB_REQUIRED
+        value: "true"
+
+      # ---- Media (Cloudinary). Required: generated images, voices and videos are stored there. ----
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+      # ---- Frontend address ----
+      # The Vercel site, for example https://clipora.vercel.app (comma-separate several addresses).
+      - key: CLIENT_URL
+        sync: false
+      # Same Vercel address; used in the email verification link.
+      - key: APP_PUBLIC_URL
+        sync: false
+      # Render runs the app behind one proxy, so rate limits see real visitor addresses.
+      - key: TRUST_PROXY
+        value: "1"
+
+      # ---- Login tokens ----
+      # Render generates a long random secret once, so logins survive restarts.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      # ---- Email verification (Brevo) ----
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+
+      # ---- Script planning (free tiers; the built-in planner is used when both are missing) ----
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: PLANNER_TIMEOUT_MS
+        value: "45000"
+
+      # ---- Scene images (Cloudflare first, then the optional fallbacks) ----
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_IMAGE_MODEL
+        value: "@cf/black-forest-labs/flux-2-klein-4b"
+      - key: HF_TOKEN
+        sync: false
+      - key: POLLINATIONS_API_KEY
+        sync: false
+
+      # ---- Requests per 15 minutes per visitor ----
+      - key: RATE_LIMIT_API
+        value: "600"
+      - key: RATE_LIMIT_AI
+        value: "60"
+      - key: RATE_LIMIT_RENDER
+        value: "10"
+      - key: RATE_LIMIT_AUTH
+        value: "30"
+
+      # ---- Docker build ----
+      # Automatic recording alignment (Faster Whisper) does not fit the free plan's 512 MB RAM.
+      # Set to "true" on a larger plan; Render passes this to the Docker build.
+      - key: INSTALL_WHISPER
+        value: "false"
+
+      # Already set inside the Docker image: NODE_ENV, FFMPEG_PATH, CAPTION_FONT, CLIPORA_PYTHON,
+      # CLIPORA_DATA_DIR and CLIENT_DIST. Render sets PORT itself.
+      # Optional extras: IMAGE_REVIEW=off skips the Gemini image check; FISH_AUDIO_API_KEY switches
+      # voices to Fish Audio (older projects only); MONGODB_DNS_SERVERS for unusual DNS problems.

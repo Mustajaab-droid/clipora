@@ -73,3 +73,26 @@ test("render status is idle for unknown project and CORS is closed by default", 
   assert.equal((await res.json()).status, "idle");
   assert.equal(res.headers.get("access-control-allow-origin"), null);
 });
+
+test("CLIENT_URL lets the listed frontend sites log in with a bearer token from another address", async () => {
+  process.env.CLIENT_URL = "https://clipora-test.vercel.app/, http://localhost:4173";
+  const other = createApp().listen(0);
+  await new Promise(resolve => other.once("listening", resolve));
+  const url = `http://127.0.0.1:${other.address().port}/api/projects`;
+  try {
+    const preflight = await fetch(url, { method: "OPTIONS", headers: {
+      Origin: "https://clipora-test.vercel.app", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization",
+    } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "https://clipora-test.vercel.app");
+    assert.match(preflight.headers.get("access-control-allow-headers"), /Authorization/);
+    const list = await fetch(url, { headers: { Origin: "http://localhost:4173", Authorization: "Bearer " + token } });
+    assert.equal(list.status, 200);
+    assert.equal(list.headers.get("access-control-allow-origin"), "http://localhost:4173");
+    const denied = await fetch(url, { headers: { Origin: "https://evil.example", Authorization: "Bearer " + token } });
+    assert.equal(denied.headers.get("access-control-allow-origin"), null);
+  } finally {
+    delete process.env.CLIENT_URL;
+    other.close();
+  }
+});

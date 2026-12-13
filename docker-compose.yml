@@ -6,7 +6,11 @@ services:
       - mongo-data:/data/db
 
   app:
-    build: .
+    build:
+      context: .
+      # A local machine has enough memory for automatic recording alignment.
+      args:
+        INSTALL_WHISPER: "true"
     restart: unless-stopped
     depends_on:
       - mongo

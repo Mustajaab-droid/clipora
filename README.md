@@ -48,7 +48,7 @@ cp server/.env.example server/.env   # fill in API keys
 docker compose up --build
 ```
 
-Open http://localhost:5000 and create an account. Compose starts MongoDB and the app, and keeps projects, assets and rendered videos in named volumes. The image includes FFmpeg, a caption font and Faster Whisper. Build with `--build-arg INSTALL_WHISPER=false` for a smaller image without automatic alignment.
+Open http://localhost:5000 and create an account. Compose starts MongoDB and the app, and keeps projects, assets and rendered videos in named volumes. The image includes FFmpeg and a caption font; compose also installs Faster Whisper (`INSTALL_WHISPER=true`), which a plain `docker build` skips unless you pass `--build-arg INSTALL_WHISPER=true`.
 
 ### Without Docker
 
@@ -59,6 +59,22 @@ NODE_ENV=production node src/index.js
 ```
 
 Set `MONGODB_URI`, `JWT_SECRET`, `FFMPEG_PATH` (Linux) and `TRUST_PROXY=1` when behind a reverse proxy.
+
+### Render (backend) + Vercel (frontend)
+
+Render's free plan has 512 MB RAM and no persistent disk (files are erased on every restart), so MongoDB Atlas and Cloudinary are required there.
+
+1. **Backend on Render:** New → Blueprint → this repo. `render.yaml` creates a free Docker web service with the health check `/api/health`. Render asks for every `sync: false` value (MongoDB, Cloudinary, API keys, `CLIENT_URL`, `APP_PUBLIC_URL`); `JWT_SECRET` is generated for you and `MONGODB_REQUIRED=true` stops the server instead of saving to the temporary disk. In MongoDB Atlas → Network Access, allow Render to connect (for example `0.0.0.0/0`, protected by the database password).
+2. **Frontend on Vercel:** import the repo (Vite is detected, `vercel.json` sets the build). Add `VITE_API_URL=https://<your-service>.onrender.com` under Settings → Environment Variables, then redeploy (Vite reads it at build time).
+3. **Connect them:** set `CLIENT_URL` and `APP_PUBLIC_URL` on Render to the Vercel address (`https://<project>.vercel.app`), then redeploy the backend. `CLIENT_URL` accepts a comma-separated list.
+4. **Check:** open `https://<your-service>.onrender.com/api/health`. It should show `"storage": "mongodb"` and `"media": "Cloudinary"`.
+
+Notes:
+- A free Render service sleeps after 15 minutes without traffic; the first request then takes about a minute.
+- Login works across the two addresses because the browser sends the token in the `Authorization` header (no cookies).
+- The Docker image skips Faster Whisper by default (too large for 512 MB). Recordings still work with manually entered scene start times. Set `INSTALL_WHISPER=true` on a larger plan; `docker compose` turns it on locally.
+- Jobs (generating, rendering) run in memory, so a restart or sleep during a job stops it; start it again.
+- Rendering long 1080p videos with FFmpeg may need more memory than the free plan has.
 
 ### CI
 

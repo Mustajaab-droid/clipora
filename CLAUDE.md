@@ -7,9 +7,14 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 51 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 52 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
-- Deploy: `docker compose up --build` (app + mongo). CI: `.github/workflows/ci.yml`
+- Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
+- Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
+  JWT_SECRET generated, MONGODB_REQUIRED=true, INSTALL_WHISPER=false); frontend on Vercel (`vercel.json`) with
+  `VITE_API_URL` = Render address (read at build time by `src/api/http.js` → `apiFetch`; empty = relative /api for dev).
+  Render CLIENT_URL/APP_PUBLIC_URL = Vercel address. Free plan: 512 MB, no disk, sleeps after 15 min, so MongoDB +
+  Cloudinary are required; server logs `[deploy]` warnings in production when either (or JWT_SECRET) is missing.
 
 ## Pipeline
 1. Plan (`server/src/services/scriptPlanner.js`): Groq → Gemini 2.5 Flash → built-in local planner
@@ -41,7 +46,8 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   and `/api/render` are scoped to `req.user.id`; other users' projects answer 404. First account claims ownerless projects.
 - Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
   App.jsx keeps a per-user localStorage cache and an ordered save queue (Saving…/Saved/Not saved · Retry in the editor).
-- CORS closed by default (CLIENT_URL), express-rate-limit on /api, /api/ai, /api/render.
+- CORS closed by default; CLIENT_URL = comma-separated allowed sites (trailing / ignored, Authorization header allowed).
+  express-rate-limit on /api, /api/ai, /api/render.
 - Editor UI: `src/pages/EditorPage.jsx` + `src/styles/editor.css`: no marketing navbar/footer; one studio toolbar
   (Projects, title, save badge, Auto-motion, voice + preview, Generate media, Export); 3 panes: scenes | preview | inspector.
 - `GET /api/health` shows storage mode, active voice provider and media storage (Cloudinary / Local disk).
