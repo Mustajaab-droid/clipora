@@ -29,13 +29,12 @@ function planningLabel(progress) {
 
 const countWords = text => text.trim().split(/\s+/).filter(Boolean).length;
 
-export function CreateProjectPage({ onCreate, recentOpenings, seed }) {
+export function CreateProjectPage({ onCreate, recentOpenings, seed, initialStyle }) {
   const [title, setTitle] = useState(seed ? (seed.title.slice(0, 69) + " (recut)") : "");
   const [topic, setTopic] = useState(seed?.topic || "");
   const [draft, setDraft] = useState(() => seed?.scenes.map(scene => scene.narration).filter(Boolean).join("\n") || "");
-  const [draftProvider, setDraftProvider] = useState("");
   const [step, setStep] = useState(seed ? "review" : "setup");
-  const [style, setStyle] = useState(seed?.style || "stickman-animation");
+  const [style, setStyle] = useState(seed?.style || VIDEO_STYLES.find(item => item.id === initialStyle)?.id || "stickman-animation");
   const [aspectRatio, setAspectRatio] = useState(seed?.aspectRatio || "9:16");
   const [voice, setVoice] = useState(seed?.voice || DEFAULT_VOICE);
   const [previewState, setPreviewState] = useState("idle"); // idle | loading | playing
@@ -85,7 +84,6 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed }) {
         topic: topic.trim() || title.trim(), style, targetSeconds, recentOpenings, scriptOnly: true, previousScript,
       });
       setDraft(result.script);
-      setDraftProvider(result.provider || "");
       setStep("review");
       window.scrollTo(0, 0);
     } catch (err) {
@@ -122,7 +120,6 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed }) {
       if (mode === "topic") await generateDraft();
       else {
         setDraft(cleanTopic);
-        setDraftProvider("");
         setError("");
         setStep("review");
         window.scrollTo(0, 0);
@@ -162,7 +159,7 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed }) {
       style,
       aspectRatio,
       voice,
-      autoMotion: true,
+      autoMotion: style !== "ancient-human",
       status: "draft",
       updatedAt: new Date().toISOString(),
       scenes,
@@ -181,11 +178,6 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed }) {
           </p>
         </header>
         <form className="create-form-card script-review" onSubmit={handleSubmit}>
-          {draftProvider === "Built-in" && (
-            <p className="form-note" role="status">
-              Groq and Gemini were unavailable, so the built-in planner wrote this draft. Edit it freely before continuing.
-            </p>
-          )}
           <div className="form-field">
             <div className="field-label-row"><label htmlFor="approved-script">Narration</label><span className="field-hint">{count} words</span></div>
             <textarea autoFocus id="approved-script" rows={14} value={draft} maxLength={MAX_SCRIPT_CHARS} required

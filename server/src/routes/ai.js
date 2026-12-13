@@ -2,8 +2,9 @@ import { raw, Router } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { findProject, modifyProject } from "../storage/projectRepository.js";
 import { deleteAssetUrl } from "../storage/projectFiles.js";
-import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, planScenesFromTopic, writeScript, expandScenePrompt } from "../services/scriptPlanner.js";
-import { generateProjectImages, generateSceneImage, storeUploadedSceneImage } from "../services/imageGenerator.js";
+import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, planScenesFromTopic, writeScript, expandScenePrompt, needsImageDescription } from "../services/scriptPlanner.js";
+import { compileSceneImageRequest, findCastReference, generateProjectImages, generateSceneImage, storeUploadedSceneImage } from "../services/imageGenerator.js";
+import { sanitizeScene } from "../validation/project.js";
 import { generateProjectVoiceovers, generateVoicePreview, VOICE_PRESETS, DEFAULT_VOICE } from "../services/voiceoverGenerator.js";
 import crypto from "node:crypto";
 import { getJob, isRunning, jobState, startJob } from "../services/jobs.js";
@@ -114,7 +115,7 @@ router.post("/plan", async (req, res, next) => {
 
 router.post("/expand-image-prompt", async (req, res, next) => {
   try {
-    const { scene, style, aspectRatio } = req.body || {};
+    const { scene, style, aspectRatio, topic } = req.body || {};
     if (!scene || typeof scene !== "object" || Array.isArray(scene)) {
       return res.status(400).json({ error: "Select a scene first." });
     }
@@ -126,7 +127,7 @@ router.post("/expand-image-prompt", async (req, res, next) => {
       narration: clean(scene.narration, 1500),
       title: clean(scene.title, 80),
       visual: { camera: clean(visual.camera, 600), palette: clean(visual.palette, 600), characters: clean(visual.characters, 2000) },
-    }, style, aspectRatio);
+    }, style, aspectRatio, clean(topic, 500));
     return res.json(result);
   } catch (error) {
     return next(error);
@@ -158,7 +159,7 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
       // Images and voiceovers are independent, so they are generated at the same time.
       const [imageResult, voiceScenes] = await Promise.all([
         generateProjectImages({
-          projectId, scenes, style: project.style, aspectRatio: project.aspectRatio || "9:16", force, referenceSceneId: project.referenceSceneId,
+          projectId, scenes, style: project.style, topic: project.topic || project.title, aspectRatio: project.aspectRatio || "9:16", force, referenceSceneId: project.referenceSceneId,
           onProgress: (done, total) => { imageProgress = { done, total }; report(imageProgress, voiceProgress); },
         }),
         project.recording?.id ? Promise.resolve(scenes) : generateProjectVoiceovers({
@@ -207,6 +208,29 @@ router.get("/generate-assets/:projectId/status", async (req, res, next) => {
   }
 });
 
+function sceneReferenceUrl(project, scene) {
+  const reference = project.scenes.find(item => item.id === project.referenceSceneId);
+  if (reference?.id === scene.id) return undefined;
+  return reference?.imageUrl || (project.style === "ancient-rome" ? findCastReference(scene, project.scenes) : undefined);
+}
+
+router.post("/image-prompt", async (req, res, next) => {
+  try {
+    const { projectId, scene } = req.body || {};
+    if (!projectId || !scene?.id) return res.status(400).json({ error: "Select a scene first." });
+    const project = await findProject(req.user.id, projectId);
+    if (!project?.scenes.some(item => item.id === scene?.id)) return res.status(404).json({ error: "Scene not found." });
+    const draft = sanitizeScene(scene, 0);
+    if (needsImageDescription(draft)) return res.status(400).json({ error: "Add a scene description or use Rewrite description before viewing the full prompt." });
+    return res.json(compileSceneImageRequest({
+      scene: draft, style: project.style, aspectRatio: project.aspectRatio, topic: project.topic || project.title,
+      referenceUrl: sceneReferenceUrl(project, draft),
+    }));
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // POST /api/ai/regenerate-image — Regenerate a single scene background image
 router.post("/regenerate-image", async (req, res, next) => {
   try {
@@ -217,8 +241,8 @@ router.post("/regenerate-image", async (req, res, next) => {
     const project = await findProject(req.user.id, projectId);
     const savedScene = project?.scenes.find(item => item.id === scene.id);
     if (!savedScene) return res.status(404).json({ error: "Scene not found" });
-    const reference = project.scenes.find(item => item.id === project.referenceSceneId);
-    const imageUrl = await generateSceneImage({ projectId, scene: savedScene, style: project.style, aspectRatio: project.aspectRatio, referenceUrl: reference?.id === savedScene.id ? undefined : reference?.imageUrl });
+    const referenceUrl = sceneReferenceUrl(project, savedScene);
+    const imageUrl = await generateSceneImage({ projectId, scene: savedScene, style: project.style, topic: project.topic || project.title, aspectRatio: project.aspectRatio, referenceUrl });
     if (!(await saveSceneImage(projectId, scene.id, imageUrl, "generated"))) {
       return res.status(404).json({ error: "Scene no longer exists" });
     }

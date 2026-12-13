@@ -69,6 +69,7 @@ const ProjectSchema = new mongoose.Schema(
     status: { type: String, enum: STATUSES, default: "draft" },
     // When on, the editor alternates push/pull camera motion across scenes automatically.
     autoMotion: { type: Boolean, default: false },
+    captionsEnabled: { type: Boolean, default: true },
     renderedAt: { type: String, default: "" },
     scenes: { type: [SceneSchema], default: [] },
   },

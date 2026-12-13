@@ -55,6 +55,7 @@ export async function requireAuth(req, res, next) {
   try {
     const user = typeof payload?.sub === "string" ? await findUserById(payload.sub) : null;
     if (!user) return unauthorized(res, "This account no longer exists. Please sign up again.");
+    if (user.emailVerified === false) return unauthorized(res, "Verify your email before logging in.");
     req.user = publicUser(user);
     return next();
   } catch (error) {

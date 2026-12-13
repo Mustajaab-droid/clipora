@@ -6,6 +6,7 @@ export const CAMERA_MOTIONS = [
   { id: "slide-left", label: "Slide left", hint: "Picture drifts to the left" },
   { id: "slide-right", label: "Slide right", hint: "Picture drifts to the right" },
   { id: "zoom-in", label: "Slow zoom", hint: "Very slow zoom for long shots" },
+  { id: "hold", label: "Locked frame", hint: "Hold the frame without camera movement" },
   { id: "none", label: "Still", hint: "No motion (shots of 5 s or more still zoom slightly)" },
 ];
 

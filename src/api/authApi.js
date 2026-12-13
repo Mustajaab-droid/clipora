@@ -12,3 +12,11 @@ export function loginApi({ email, password }) {
 export function fetchMe() {
   return apiFetch("/api/auth/me", { timeoutMs: 10000 });
 }
+
+export function verifyEmailApi(token) {
+  return apiFetch("/api/auth/verify-email", { method: "POST", json: { token }, auth: false });
+}
+
+export function resendVerificationApi(email, password) {
+  return apiFetch("/api/auth/resend-verification", { method: "POST", json: { email, password }, auth: false });
+}

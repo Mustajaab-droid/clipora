@@ -67,9 +67,32 @@ export const VIDEO_STYLES = [
       "Soft crossfades between shots",
     ],
   },
+  {
+    id: "ancient-rome",
+    name: "Ancient Rome",
+    badge: "History",
+    status: "active",
+    aspectRatios: ["9:16", "16:9"],
+    previewPoster: "/styles/ancient-rome.webp",
+    samples: [{ title: "A Roman Street Bakery", poster: "/styles/ancient-rome.webp" }],
+    tagline: "Roman life in flat ink and warm earth colors",
+    summary: "Illustrated Roman streets, workshops and daily life, with period clothing and a consistent cast.",
+    highlights: ["Flat sandstone and terracotta palette", "Period clothing, tools and settings", "Character references across related shots"],
+  },
+  {
+    id: "ancient-human",
+    name: "Ancient Human",
+    badge: "Prehistory",
+    status: "active",
+    aspectRatios: ["9:16", "16:9"],
+    previewPoster: "/styles/ancient-human.webp",
+    samples: [{ title: "Tracks at the Water's Edge", poster: "/styles/ancient-human.webp" }],
+    tagline: "Early humans, everyday survival and visual explainers",
+    summary: "Hand-drawn prehistoric scenes cut between character action, close details and simple whiteboard diagrams.",
+    highlights: ["Hard cuts between narration beats", "Still diagrams and occasional slow push-ins", "Recurring stick-figure cast"],
+  },
 ];
 
 export function getStyleLabel(styleId) {
-  if (styleId === "dark-cartoon") return "Dark Cartoon";
-  return "Stickman Animation";
+  return VIDEO_STYLES.find(style => style.id === styleId)?.name || "Stickman Animation";
 }

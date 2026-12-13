@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { ffmpegPath } from "./ffmpegBinary.js";
 import crypto from "node:crypto";
-import { buildImagePrompt } from "./scriptPlanner.js";
+import { buildImagePrompt, expandScenePrompt, needsImageDescription } from "./scriptPlanner.js";
+import { isStickmanStyle, usesLockedCastReferences } from "./stickmanPrompts.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -170,44 +171,121 @@ async function loadReference(projectId, url) {
   }
 }
 
+export function compileSceneImageRequest({ scene, style, aspectRatio, topic, referenceUrl,
+  cloudflare = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || process.env.CLOUDFLARE_API_TOKEN?.trim()),
+  pollinations = Boolean(process.env.POLLINATIONS_API_KEY?.trim()),
+  promptLimit = 2048,
+}) {
+  if (!cloudflare) {
+    return { prompt: buildImagePrompt(scene, style, aspectRatio, pollinations ? POLLINATIONS_PROMPT_LIMIT : 2048, topic), attachReference: false };
+  }
+  const camera = scene.visual?.camera || "eye-level shot with a clear focal point";
+  const cloudflareScene = {
+    ...scene,
+    visual: {
+      ...scene.visual,
+      camera: camera + (aspectRatio === "16:9" ? ", native 16:9 widescreen composition" : ", native 9:16 portrait composition"),
+    },
+  };
+  const isAncientDetail = style === "ancient-human" &&
+    (!scene.visual?.characters?.trim() || /\b(?:close[- ]?up|insert|diagram|overhead)\b/i.test(camera));
+  const attachReference = Boolean(referenceUrl && isStickmanStyle(style) && !isAncientDetail);
+  const referenceDirection = !attachReference ? "" : usesLockedCastReferences(style)
+    ? "Image 0 anchors the recurring cast. Match the face, hair and outfit of the characters listed below. Follow the prompt for the illustration style, camera, setting and action.\n"
+    : "Image 0 is a style and character reference. When this shot calls for the recurring character, match their head shape, hair, line weight and outfit colors. Draw the new action and background exactly as described. If the shot is a prop insert, use only the reference drawing style.\n";
+  return {
+    prompt: referenceDirection + buildImagePrompt(cloudflareScene, style, aspectRatio, promptLimit - referenceDirection.length, topic),
+    attachReference,
+  };
+}
+
+class ImageReviewError extends Error {}
+
+async function verifyCharacterImage(buffer, scene) {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key || process.env.IMAGE_REVIEW === "off") return;
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const mimeType = buffer[0] === 0xff && buffer[1] === 0xd8 ? "image/jpeg"
+    : buffer.subarray(8, 12).toString() === "WEBP" ? "image/webp" : "image/png";
+  let issue;
+  try {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ parts: [
+          { text: "Check only these three issues: broken anatomy, missing or wrong main prop, or missing or wrong central action. Trace lines from torso to visible hands and feet. Reject extra or disconnected limbs and floating faces. Occlusion is fine. A diagram can show the action with arrows and objects without a person. If the shot calls for two flat grinding stones, a bowl or round roller is a mismatch. If it calls for a millstone, a glowing oven is a mismatch. Ignore facial expressions, exact poses, shading and minor decorative details. Return JSON with issue as one short sentence, or an empty string if none of the three issues are present. Narration: " + JSON.stringify(scene.narration || "") + "\nShot: " + JSON.stringify(scene.imagePrompt),
+          },
+          { inlineData: { mimeType, data: buffer.toString("base64") } },
+        ] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: { type: "object", required: ["issue"], properties: { issue: { type: "string" } } },
+          maxOutputTokens: 1024,
+          ...(model.includes("2.5") ? { thinkingConfig: { thinkingBudget: 512 } } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error("Image review HTTP " + response.status);
+    const data = await response.json();
+    issue = JSON.parse(data.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text).join("") || "{}").issue;
+    if (typeof issue !== "string") throw new Error("Invalid image review");
+  } catch (error) {
+    console.warn("[ai:image] review skipped: " + error.message);
+    return;
+  }
+  if (issue.trim()) throw new ImageReviewError("Image review flagged this frame. " + issue.trim().slice(0, 240));
+}
+
 export async function generateSceneImage({
   projectId,
   scene,
   style = "stickman-animation",
+  topic,
   aspectRatio = "9:16",
   referenceUrl,
 }) {
   if (![projectId, scene.id].every(id => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) throw new Error("Invalid asset identifier");
+  if (needsImageDescription(scene)) {
+    const { imagePrompt, camera } = await expandScenePrompt(scene, style, aspectRatio, topic);
+    scene = { ...scene, imagePrompt, visual: { ...scene.visual, camera } };
+  }
   const dir = path.join(PUBLIC_ASSETS_DIR, projectId);
   await fs.mkdir(dir, { recursive: true });
 
-  const isLandscape = aspectRatio === "16:9";
   const { width, height } = frameSize(aspectRatio);
   let buffer;
   let provider;
+  let retryWithReview;
 
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (accountId || token) {
     if (!accountId || !token) throw new Error("Set both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server/.env.");
-    const camera = scene.visual?.camera || "eye-level shot with a clear focal point";
-    const cloudflareScene = {
-      ...scene,
-      visual: {
-        camera: camera + (isLandscape
-          ? ", native 16:9 widescreen composition, keep heads and key props fully inside the frame"
-          : ", native 9:16 portrait composition, keep heads and key props fully inside the frame"),
-        palette: scene.visual?.palette,
-        characters: scene.visual?.characters,
-      },
-    };
-    const reference = style === "stickman-animation" && referenceUrl ? await loadReference(projectId, referenceUrl) : null;
-    const referenceDirection = reference ? "Image 0 is a style and character reference. When this shot calls for the recurring character, match their head shape, hair, line weight and outfit colors. Draw the new action and background exactly as described. If the shot is a prop insert, use only the reference drawing style.\n" : "";
-    const prompt = referenceDirection + buildImagePrompt(cloudflareScene, style, aspectRatio, 2048 - referenceDirection.length);
+    const { prompt, attachReference } = compileSceneImageRequest({ scene, style, aspectRatio, topic, referenceUrl, cloudflare: true });
+    const reference = attachReference ? await loadReference(projectId, referenceUrl) : null;
     buffer = await fetchFromCloudflare(prompt, accountId, token, width, height, reference);
     provider = "cloudflare";
+    retryWithReview = feedback => {
+      const detailShot = /\b(?:close[- ]?up|insert|overhead|detail)\b/i.test(scene.visual?.camera || "");
+      const diagram = detailShot && (style === "ancient-human" ||
+        (isStickmanStyle(style) && /\b(?:hand|arm|limb|face|head)s?\b/i.test(feedback)));
+      const correction = diagram
+        ? "Object-only instructional diagram. Draw the required props and one unlabeled motion arrow on pure white. No people or body parts. " + feedback + "\n"
+        : "Fix this visible issue in the new image: " + feedback + "\n";
+      const revisedScene = diagram ? {
+        ...scene,
+        imagePrompt: "Show the actual objects and motion in this narration as a whiteboard diagram: " + scene.narration,
+        visual: { camera: "Clear close-up diagram focused on the objects", palette: "White, black ink and one muted accent", characters: "" },
+      } : scene;
+      const revised = correction + compileSceneImageRequest({
+        scene: revisedScene, style, aspectRatio, topic, cloudflare: true, promptLimit: 2048 - correction.length,
+      }).prompt;
+      return fetchFromCloudflare(revised, accountId, token, width, height, null);
+    };
   } else {
-    const fullPrompt = buildImagePrompt(scene, style, aspectRatio);
+    const { prompt: fullPrompt } = compileSceneImageRequest({ scene, style, aspectRatio, topic, cloudflare: false, pollinations: false });
     const hfToken = process.env.HF_TOKEN?.trim();
     const pollinationsKey = process.env.POLLINATIONS_API_KEY?.trim();
     if (!hfToken && !pollinationsKey) {
@@ -215,7 +293,8 @@ export async function generateSceneImage({
     }
     if (pollinationsKey) {
       try {
-        buffer = await fetchFromPollinations(buildImagePrompt(scene, style, aspectRatio, POLLINATIONS_PROMPT_LIMIT), pollinationsKey, width, height);
+        const { prompt } = compileSceneImageRequest({ scene, style, aspectRatio, topic, cloudflare: false, pollinations: true });
+        buffer = await fetchFromPollinations(prompt, pollinationsKey, width, height);
         provider = "pollinations";
       } catch (error) {
         if (!hfToken) throw error;
@@ -227,16 +306,33 @@ export async function generateSceneImage({
     }
   }
 
+  if (isStickmanStyle(style)) {
+    try {
+      await verifyCharacterImage(buffer, scene);
+    } catch (error) {
+      if (!(error instanceof ImageReviewError) || !retryWithReview) throw error;
+      buffer = await retryWithReview(error.message.replace("Image review flagged this frame. ", ""));
+      await verifyCharacterImage(buffer, scene);
+    }
+  }
   const filename = `${scene.id}-${provider}-${crypto.randomUUID()}.jpg`;
   await saveFramedImage(buffer, path.join(dir, filename), width, height);
   return "/assets/" + projectId + "/" + filename;
 }
 
 // Generates missing images two at a time. `onProgress(done, total)` reports progress.
+export function findCastReference(scene, scenes) {
+  const profiles = (scene.visual?.characters || "").split(/; (?=[\w-]+: )/).filter(profile => /^[\w-]+: /.test(profile));
+  if (!profiles.length) return undefined;
+  return scenes.find(candidate => candidate.id !== scene.id && candidate.imageUrl &&
+    (candidate.visual?.characters || "").split(/; (?=[\w-]+: )/).some(profile => profiles.includes(profile)))?.imageUrl;
+}
+
 export async function generateProjectImages({
   projectId,
   scenes,
   style,
+  topic,
   aspectRatio = "9:16",
   force = false,
   referenceSceneId,
@@ -256,7 +352,8 @@ export async function generateProjectImages({
     while (next < todo.length) {
       const { scene, index } = todo[next++];
       try {
-        const imageUrl = await generateSceneImage({ projectId, scene, style, aspectRatio, referenceUrl: reference?.imageUrl });
+        const referenceUrl = reference?.imageUrl || (style === "ancient-rome" ? findCastReference(scene, updated) : undefined);
+        const imageUrl = await generateSceneImage({ projectId, scene, style, topic, aspectRatio, referenceUrl });
         updated[index] = { ...scene, imageUrl, imageError: "", imageSource: "generated" };
       } catch (err) {
         lastError = err.message;
@@ -266,7 +363,9 @@ export async function generateProjectImages({
       onProgress(++done, todo.length);
     }
   }
-  await Promise.all([worker(), worker()]);
+  // A cast shot can reference the previous generated image once a character has appeared.
+  if (usesLockedCastReferences(style)) await worker();
+  else await Promise.all([worker(), worker()]);
 
   return { scenes: updated, generatedCount: updated.filter(scene => scene.imageUrl).length, lastError };
 }

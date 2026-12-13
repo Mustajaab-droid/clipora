@@ -14,6 +14,7 @@ import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { VerifyEmailPage } from "./components/AuthForm";
 import { CreateProjectPage } from "./pages/CreateProjectPage";
 import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -89,7 +90,8 @@ export function App() {
   // Redirects: protected pages need a login; login and signup are skipped when already logged in.
   useEffect(() => {
     if (isProtected(path) && !user) {
-      window.location.replace(`#/login?next=${encodeURIComponent(path)}`);
+      const query = params.toString();
+      window.location.replace(`#/login?next=${encodeURIComponent(query ? path + "?" + query : path)}`);
     } else if ((path === "/login" || path === "/signup") && user) {
       const next = params.get("next");
       window.location.replace("#" + (next && next.startsWith("/") ? next : "/projects"));
@@ -313,6 +315,8 @@ export function App() {
     content = <LandingPage loggedIn={Boolean(user)} />;
   } else if (path === "/styles") {
     content = <StylesPage />;
+  } else if (path === "/verify-email") {
+    content = <VerifyEmailPage key={params.get("token")} token={params.get("token")} />;
   } else if (isAuthPage) {
     const Page = path === "/signup" ? SignupPage : LoginPage;
     content = <Page next={params.get("next") || ""} onAuthenticated={handleAuthenticated} />;
@@ -330,8 +334,9 @@ export function App() {
   } else if (path === "/create" || recutProject) {
     content = (
       <CreateProjectPage
-        key={path}
+        key={`${path}:${params.get("style") || ""}`}
         seed={recutProject || undefined}
+        initialStyle={params.get("style")}
         recentOpenings={projects.slice(0, 5).map(p => p.scenes[0]?.narration).filter(Boolean)}
         onCreate={project => {
           if (handleSaveProject(project)) window.location.hash = `/editor/${project.id}`;

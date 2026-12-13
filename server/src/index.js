@@ -13,6 +13,7 @@ import authRouter from "./routes/auth.js";
 import { requireAuth } from "./middleware/auth.js";
 import { plannerProviders } from "./services/scriptPlanner.js";
 import { imageProvider } from "./services/imageGenerator.js";
+import { voiceProvider } from "./services/voiceoverGenerator.js";
 import { ASSETS_DIR, RENDERED_DIR } from "./storage/projectFiles.js";
 import { resetInterruptedStatuses } from "./storage/startup.js";
 
@@ -58,7 +59,7 @@ export function createApp() {
       storage: getStorageMode(),
       planner: [...plannerProviders(), "Built-in"],
       images: imageProvider(),
-      voice: "Edge TTS",
+      voice: voiceProvider() === "fish" ? "Fish Audio" : "Edge TTS",
     });
   });
 

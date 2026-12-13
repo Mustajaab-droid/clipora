@@ -2,7 +2,7 @@
 
 Animated faceless shorts studio. MERN stack: React 19 + Vite 7 frontend, Express + MongoDB API, FFmpeg rendering.
 
-Runs on a $0 stack: Groq or Gemini 2.5 Flash free tiers (with a built-in planner when both are unavailable),
+Runs on a $0 stack: Groq or Gemini 2.5 Flash free tiers,
 Cloudflare Workers AI free images, free Edge TTS voices, and local FFmpeg. No paid API and no Colab.
 
 ## Requirements
@@ -66,9 +66,9 @@ Set `MONGODB_URI`, `JWT_SECRET`, `FFMPEG_PATH` (Linux) and `TRUST_PROXY=1` when 
 
 ## Configuration
 
-See `server/.env.example`. Everything works without keys (the built-in planner writes scripts and you can upload scene images), but the free keys make it much better:
+See `server/.env.example`. You can paste scripts and upload scene images without API keys:
 
-- **Scripts and storyboards:** `GROQ_API_KEY` is tried first, then `GEMINI_API_KEY` (`gemini-2.5-flash`). If both are missing, rate limited (429), busy (503), slow or return bad JSON, Clipora's built-in planner writes the draft so planning never dead-ends. `GET /api/health` lists the active planners.
+- **Scripts and storyboards:** `GROQ_API_KEY` is tried first, then `GEMINI_API_KEY` (`gemini-2.5-flash`). If both are unavailable, paste your own script. Clipora splits it into editable scenes and leaves the image descriptions open for manual entry. `GET /api/health` lists the active planners.
 - **Scene images:** Cloudflare Workers AI when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set (free daily allowance of 10,000 Neurons); otherwise `HF_TOKEN` or Pollinations. Images are generated natively in the project ratio (1280×720 or 720×1280). Any other shape is centred on a blurred fill instead of being cropped.
 - **Voiceover:** free Microsoft Edge neural voices. The voice is picked (male or female, with a preview) when creating the project and locked for every scene; changing it in the editor toolbar re-records scenes made with another voice on the next **Generate media**.
 - **Accounts:** set `JWT_SECRET` in production. Without it a random secret is created once in the data folder.

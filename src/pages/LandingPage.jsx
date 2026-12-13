@@ -20,10 +20,16 @@ const STYLE_BEATS = {
     { image: "/videos/babysitter.webp", narration: "At midnight, the baby monitor whispered back.", moment: { kind: "quote", value: "Don't open the door", label: "The monitor" } },
     { image: "/videos/creepy-cartoon-916.jpg", narration: "Nobody on the street remembers moving in.", moment: { kind: "none" } },
   ],
+  "ancient-rome": [
+    { image: "/styles/ancient-rome.webp", narration: "At dawn, a Roman baker pulls the first loaf from the oven.", moment: { kind: "none" } },
+  ],
+  "ancient-human": [
+    { image: "/styles/ancient-human.webp", narration: "Fresh tracks lead from the grass to the water.", moment: { kind: "none" } },
+  ],
 };
 
 const WORKFLOW = [
-  { step: "01", title: "Topic", text: "Type an idea or paste a script. Groq or Gemini writes it; the built-in planner steps in if both are busy." },
+  { step: "01", title: "Topic", text: "Write a draft from an idea with Groq or Gemini, or paste your own script." },
   { step: "02", title: "Locked cast and beats", text: "The story is cut into 3–4 second beats, and one character description is locked across every shot." },
   { step: "03", title: "Voice and camera", text: "Pick a free Edge voice for the whole project. Auto-motion alternates push and pull; add stat or quote cards." },
   { step: "04", title: "Export MP4", text: "FFmpeg renders the voiceover, subtitles, camera motion and cards on your machine. No paid APIs." },
@@ -37,7 +43,7 @@ function StyleTabs({ startHref }) {
   const style = VIDEO_STYLES.find(item => item.id === active);
   const beats = STYLE_BEATS[active];
   const current = beats[beat % beats.length];
-  const motion = beat % 2 === 0 ? "push" : "pull";
+  const motion = active === "ancient-human" ? "hold" : beat % 2 === 0 ? "push" : "pull";
 
   useEffect(() => {
     if (paused) return undefined;
@@ -62,8 +68,8 @@ function StyleTabs({ startHref }) {
     <section className="container section-block" aria-labelledby="styles-heading">
       <div className="section-head-left">
         <span className="section-label">Styles</span>
-        <h2 className="section-heading" id="styles-heading">Two looks, one fast animatic pace</h2>
-        <p className="section-sub">Every shot holds for 3–4 seconds while the camera pushes in or pulls out, the same way the exported MP4 moves.</p>
+        <h2 className="section-heading" id="styles-heading">Choose a look for your story</h2>
+        <p className="section-sub">Preview the artwork and camera movement for each style.</p>
       </div>
 
       <div className="style-tabs" role="tablist" aria-label="Video styles" onKeyDown={onKeyDown}>
@@ -87,7 +93,7 @@ function StyleTabs({ startHref }) {
           <div className="style-panel-meta">
             <span className="frame-meta">Shot {(beat % beats.length) + 1} of {beats.length} · {motionLabel(motion)} · {SHOT_SECONDS}s</span>
           </div>
-          <a href={startHref} className="btn-secondary btn-sm">Start a {style.name.toLowerCase()} video</a>
+          <a href={startHref === "#/create" ? `#/create?style=${style.id}` : `#/signup?next=${encodeURIComponent(`/create?style=${style.id}`)}`} className="btn-secondary btn-sm">Start a {style.name.toLowerCase()} video</a>
         </div>
 
         <div className="style-panel-stage">

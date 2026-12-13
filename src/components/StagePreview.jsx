@@ -96,6 +96,7 @@ export function StagePreview({
   className = "",
   camera = false,
   subtitle = "",
+  captionsEnabled = true,
   showMoment = true,
 }) {
   const stageRef = useRef(null);
@@ -184,7 +185,7 @@ export function StagePreview({
 
       {showMoment && <MomentCard key={`${scene.id}-moment`} moment={scene.moment} />}
 
-      {subtitle ? (
+      {captionsEnabled && (subtitle ? (
         <div className="stage-subtitle-wrap">
           <span className="stage-subtitle">{subtitle}</span>
         </div>
@@ -192,7 +193,7 @@ export function StagePreview({
         <div className="stage-caption-wrap">
           <span className="stage-caption">{scene.caption}</span>
         </div>
-      ) : null}
+      ) : null)}
     </div>
   );
 }

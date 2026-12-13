@@ -2279,6 +2279,53 @@ select {
   gap: 16px;
 }
 
+.auth-provider {
+  display: grid;
+  gap: 6px;
+}
+
+.auth-provider .field-hint {
+  margin: 0;
+  text-align: center;
+}
+
+.auth-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #1f1f1f;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+.auth-google:disabled {
+  cursor: not-allowed;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
 .password-field {
   position: relative;
 }
@@ -2310,6 +2357,42 @@ select {
 .auth-submit {
   width: 100%;
   margin-top: 4px;
+}
+
+.auth-confirmation {
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.auth-confirmation-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--primary);
+  font-size: 1.2rem;
+}
+
+.auth-confirmation-address {
+  overflow-wrap: anywhere;
+}
+
+.auth-confirmation-help {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.auth-confirmation-status {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .auth-switch {

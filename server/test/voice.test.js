@@ -33,7 +33,7 @@ test("Fish Audio is used when the key is set and replaces Edge TTS clips", async
     // Old Edge TTS clip: must be remade so the video does not mix voices.
     { id: "b", narration: "Second line.", audioUrl: "/assets/voicetest/old.mp3", audioDuration: 2, voiceSource: "edge" },
   ];
-  const result = await generateProjectVoiceovers({ projectId, scenes });
+  const result = await generateProjectVoiceovers({ projectId, scenes, voice: "en-US-AndrewNeural" });
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, "https://api.fish.audio/v1/tts");
   assert.equal(calls[0].headers.Authorization, "Bearer sk-fish-test");

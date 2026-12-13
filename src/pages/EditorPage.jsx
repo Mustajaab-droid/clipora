@@ -3,10 +3,12 @@ import {
   generateProjectAssetsApi,
   expandImagePromptApi,
   previewVoiceApi,
+  previewImagePromptApi,
   regenerateSceneImageApi,
   uploadSceneImageApi,
   renderProjectMp4Api,
 } from "../api/aiApi";
+import { fetchHealth } from "../api/projectsApi";
 import { BG_PRESETS, createScene, getTotalDuration } from "../data/schema";
 import { getStyleLabel } from "../data/styles";
 import { DEFAULT_VOICE, VOICE_GROUPS, voiceLabel } from "../data/voices";
@@ -101,6 +103,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
   const [generatingAssets, setGeneratingAssets] = useState(false);
   const [mediaProgress, setMediaProgress] = useState(null);
   const [imageTask, setImageTask] = useState("");
+  const [imagePromptPreview, setImagePromptPreview] = useState(null);
   const [previewingVoice, setPreviewingVoice] = useState(false);
   const latestProject = useRef(project);
   useEffect(() => { latestProject.current = project; }, [project]);
@@ -110,9 +113,20 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
   const [status, setStatus] = useState(null); // { text, tone: "info" | "success" | "error" }
   const audioRef = useRef(null);
   const previewVoiceRef = useRef(null);
+  const [usesFish, setUsesFish] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchHealth().then(health => {
+      if (active) setUsesFish(health.voice === "Fish Audio");
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const selectedIndex = Math.max(0, project.scenes.findIndex((s) => s.id === selectedId));
   const scene = project.scenes[selectedIndex] || project.scenes[0];
+  const currentImagePrompt = imagePromptPreview && imagePromptPreview.scene === scene && imagePromptPreview.referenceSceneId === project.referenceSceneId
+    ? imagePromptPreview.prompt
+    : "";
   useEffect(() => {
     sceneListRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selectedIndex]);
@@ -165,6 +179,11 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
     const autoMotion = !project.autoMotion;
     updateProject({ autoMotion });
     success(autoMotion ? "Auto-motion on: shots alternate push and pull." : "Auto-motion off: each shot keeps its own camera motion.");
+  }
+
+  function toggleCaptions() {
+    setRenderedVideoUrl("");
+    updateProject({ captionsEnabled: project.captionsEnabled === false });
   }
 
   function patchMoment(values) {
@@ -362,11 +381,27 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
 
   if (!scene) return null;
   const isLandscape = project.aspectRatio === "16:9";
+  async function showImagePrompt() {
+    if (currentImagePrompt) {
+      setImagePromptPreview(null);
+      return;
+    }
+    setImageTask("prompt");
+    try {
+      const { prompt } = await previewImagePromptApi(project.id, scene);
+      setImagePromptPreview({ scene, referenceSceneId: project.referenceSceneId, prompt });
+    } catch (error) {
+      fail(error.message);
+    } finally {
+      setImageTask("");
+    }
+  }
+
   async function expandImageDescription() {
     if (busy) return;
     setImageTask("expand");
     try {
-      const result = await expandImagePromptApi({ scene, style: project.style, aspectRatio: project.aspectRatio });
+      const result = await expandImagePromptApi({ scene, style: project.style, aspectRatio: project.aspectRatio, topic: project.topic || project.title });
       const current = latestProject.current;
       const target = current.scenes.find(item => item.id === scene.id);
       if (!target || target.imagePrompt !== scene.imagePrompt || target.visual?.camera !== scene.visual?.camera) {
@@ -380,9 +415,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
           : item),
         updatedAt: new Date().toISOString(),
       });
-      success(result.provider === "Built-in"
-        ? "Description expanded by the built-in planner (Groq and Gemini were unavailable). Review it before generating."
-        : "Description expanded. Review it before generating a new image.");
+      success("Description expanded. Review it before generating a new image.");
     } catch (error) {
       fail(error.message);
     } finally {
@@ -440,11 +473,17 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
             <span>Auto-motion</span>
           </button>
 
+          <button type="button" role="switch" aria-checked={project.captionsEnabled !== false} className="motion-switch"
+            disabled={busy} onClick={toggleCaptions}>
+            <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+            <span>Captions</span>
+          </button>
+
           <div className="toolbar-voice" title={project.recording?.id ? "This project uses your recording" : "One voice for every scene"}>
             <label htmlFor="toolbar-voice" className="visually-hidden">Narrator voice</label>
-            <select id="toolbar-voice" value={voice} disabled={busy || Boolean(project.recording?.id)}
+            <select id="toolbar-voice" value={usesFish ? "fish" : voice} disabled={usesFish || busy || Boolean(project.recording?.id)}
               onChange={event => changeVoice(event.target.value)}>
-              {VOICE_GROUPS.map(group => (
+              {usesFish ? <option value="fish">Fish Audio</option> : VOICE_GROUPS.map(group => (
                 <optgroup key={group.gender} label={group.gender}>
                   {group.voices.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </optgroup>
@@ -539,7 +578,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
           <div className="preview-area">
             <div className="preview-frame">
               <StagePreview scene={scene} playing camera aspectRatio={project.aspectRatio || "9:16"} illustrationOnly
-                subtitle={scene.narration} />
+                captionsEnabled={project.captionsEnabled !== false} subtitle={scene.narration} />
               {imageBusyLabel && <div className="preview-busy">{imageBusyLabel}</div>}
             </div>
           </div>
@@ -618,7 +657,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
                   <p className="field-hint">
                     {narrationWords > BEAT_WORDS.max + 3
                       ? "Long for one shot. Fast beats work best at 8–13 words (about 3–4 seconds)."
-                      : "Burned in as subtitles. Fast beats work best at 8–13 words."}
+                      : "Fast beats work best at 8–13 words. Use Captions to show the narration on screen."}
                   </p>
                 </div>
               </section>
@@ -675,7 +714,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
                 <div className="field-row">
                   <label htmlFor="scene-prompt">Description</label>
                   <button type="button" className="link-button" disabled={busy} onClick={expandImageDescription}>
-                    {imageTask === "expand" ? "Expanding…" : "Expand description"}
+                    {imageTask === "expand" ? "Rewriting…" : "Rewrite description"}
                   </button>
                 </div>
                 <textarea id="scene-prompt" rows={4} maxLength={1200} value={scene.imagePrompt || ""}
@@ -687,6 +726,12 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
                 <textarea id="image-instructions" rows={2} maxLength={600} value={scene.imageInstructions || ""}
                   placeholder="For example: warm evening light, radio in the foreground"
                   onChange={event => patchScene({ imageInstructions: event.target.value })} />
+              </div>
+              <div className="field">
+                <button type="button" className="link-button" disabled={busy} onClick={showImagePrompt}>
+                  {imageTask === "prompt" ? "Loading prompt…" : currentImagePrompt ? "Hide full image prompt" : "View full image prompt"}
+                </button>
+                {currentImagePrompt && <textarea aria-label="Full image prompt" readOnly rows={10} value={currentImagePrompt} />}
               </div>
               <div className="button-row">
                 <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => updateSceneImage()}>
@@ -701,7 +746,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
                     onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) updateSceneImage(file); }} />
                 </label>
               </div>
-              {project.style === "stickman-animation" && (scene.imageUrl || project.referenceSceneId) && (
+              {["stickman-animation", "ancient-rome", "ancient-human"].includes(project.style) && (scene.imageUrl || project.referenceSceneId) && (
                 <div className="field">
                   {project.referenceSceneId && <p className="field-hint">Reference: {project.scenes.find(item => item.id === project.referenceSceneId)?.title || "Unavailable"}</p>}
                   <div className="button-row">
@@ -753,7 +798,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
             {inspector === "audio" && <section className="inspector-section">
               {!project.recording?.id && (
                 <p className="field-hint voice-lock-note">
-                  <strong>{voiceLabel(voice)}</strong> narrates every scene. Change the voice in the toolbar; Generate media re-records scenes made with another voice.
+                  <strong>{usesFish ? "Fish Audio" : voiceLabel(voice)}</strong> narrates every scene. Generate media re-records scenes made with another voice provider.
                 </p>
               )}
               <RecordingControls
@@ -776,7 +821,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
             <dl className="export-summary">
               <div><dt>Format</dt><dd>MP4 · {exportSize} · {project.aspectRatio || "9:16"}</dd></div>
               <div><dt>Length</dt><dd>{formatClock(totalDuration)} · {project.scenes.length} scenes</dd></div>
-              <div><dt>Voice</dt><dd>{project.recording?.id ? "Your recording" : voiceLabel(voice)}</dd></div>
+              <div><dt>Voice</dt><dd>{project.recording?.id ? "Your recording" : usesFish ? "Fish Audio" : voiceLabel(voice)}</dd></div>
               <div><dt>Camera</dt><dd>{project.autoMotion ? "Auto-motion (push and pull)" : "Per-shot motion"}{momentCount ? ` · ${momentCount} moment card${momentCount > 1 ? "s" : ""}` : ""}</dd></div>
             </dl>
             {(missingImages > 0 || missingVoice > 0) && !renderedVideoUrl && (

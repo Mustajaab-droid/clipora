@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { loginApi, signupApi } from "../api/authApi";
-import { CliporaLogo, IconEye } from "./Icons";
+import { loginApi, resendVerificationApi, signupApi, verifyEmailApi } from "../api/authApi";
+import { CliporaLogo, IconCheck, IconEye } from "./Icons";
 
 // Shared form for the login and signup pages.
 export function AuthForm({ mode, next = "", onAuthenticated }) {
@@ -10,6 +10,8 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : "";
 
@@ -17,20 +19,75 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
     event.preventDefault();
     if (busy) return;
     setError("");
+    setMessage("");
     if (isSignup && password.length < 8) {
       setError("Use a password with at least 8 characters.");
       return;
     }
     setBusy(true);
     try {
+      if (event.nativeEvent.submitter?.value === "resend") {
+        const response = await resendVerificationApi(email.trim(), password);
+        setMessage(response.sent ? "A new verification link was sent. Check your inbox." : "This email is already verified. You can log in.");
+        return;
+      }
       const session = isSignup
         ? await signupApi({ name: name.trim(), email: email.trim(), password })
         : await loginApi({ email: email.trim(), password });
-      onAuthenticated(session);
+      if (session.verificationRequired) {
+        setConfirmation({ email: email.trim(), sent: session.sent });
+      } else onAuthenticated(session);
     } catch (err) {
       setError(err.message);
+    } finally {
       setBusy(false);
     }
+  }
+
+  async function resendLink() {
+    if (busy || !confirmation) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await resendVerificationApi(confirmation.email, password);
+      setConfirmation({ ...confirmation, sent: Boolean(response.sent), verified: Boolean(response.verified) });
+      setMessage(response.sent ? "A new link was sent." : "");
+      if (response.verified) setPassword("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (confirmation) {
+    return <main className="auth-page">
+      <div className="auth-card auth-confirmation">
+        <span className="auth-confirmation-icon" aria-hidden="true">{confirmation.sent || confirmation.verified ? <IconCheck size={22} /> : "!"}</span>
+        <h1>{confirmation.verified ? "Email already verified" : confirmation.sent ? "Check your email" : "Send your verification link"}</h1>
+        <p className="auth-lede">
+          {confirmation.verified ? "You can now log in to Clipora." : confirmation.sent ? <>
+            We sent a verification link to <strong className="auth-confirmation-address">{confirmation.email}</strong>.
+            Open it within 30 minutes, then log in.
+          </> : <>
+            Your account is ready, but we couldn’t send the link to <strong className="auth-confirmation-address">{confirmation.email}</strong>. Try sending it again.
+          </>}
+        </p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p className="auth-confirmation-status" role="status">{message}</p>}
+        {!confirmation.sent && !confirmation.verified && <button type="button" className="btn-primary auth-submit" disabled={busy} onClick={resendLink}>
+          {busy ? "Sending…" : "Send verification link"}
+        </button>}
+        <a href={"#/login" + nextQuery} className={confirmation.sent || confirmation.verified ? "btn-primary auth-submit" : "link-button"}>Go to log in</a>
+        {confirmation.sent && <div className="auth-confirmation-help">
+          <span>Didn’t get the email? Check your spam folder.</span>
+          <button type="button" className="link-button" disabled={busy} onClick={resendLink}>
+            {busy ? "Sending…" : "Resend verification link"}
+          </button>
+        </div>}
+      </div>
+    </main>;
   }
 
   return (
@@ -43,6 +100,15 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
             ? "Your projects, voices and exports stay in your own account."
             : "Pick up your projects where you left them."}
         </p>
+
+        <div className="auth-provider">
+          <button type="button" className="auth-google" disabled aria-describedby="google-signin-status">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" width="18" height="18" />
+            <span>Continue with Google</span>
+          </button>
+          <p id="google-signin-status" className="field-hint">Google sign-in is not available yet.</p>
+        </div>
+        <div className="auth-divider">or continue with email</div>
 
         <form className="auth-form" onSubmit={handleSubmit}>
           {isSignup && (
@@ -74,10 +140,12 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           </div>
 
           {error && <p className="form-error" role="alert">{error}</p>}
+          {message && <p role="status">{message}</p>}
 
           <button type="submit" className="btn-primary auth-submit" disabled={busy}>
             {busy ? (isSignup ? "Creating account…" : "Logging in…") : (isSignup ? "Create account" : "Log in")}
           </button>
+          {!isSignup && <button type="submit" value="resend" className="link-button" disabled={busy}>Resend verification email</button>}
         </form>
 
         <p className="auth-switch">
@@ -87,4 +155,35 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
       </div>
     </main>
   );
+}
+
+export function VerifyEmailPage({ token }) {
+  const [verified, setVerified] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function verify() {
+    setBusy(true);
+    setError("");
+    try {
+      await verifyEmailApi(token);
+      setVerified(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main className="auth-page">
+    <div className="auth-card">
+      <a href="#/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
+      <h1>{verified ? "Email verified" : "Verify your email"}</h1>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!verified && token && <button type="button" className="btn-primary auth-submit" disabled={busy} onClick={verify}>
+        {busy ? "Verifying…" : "Confirm email address"}
+      </button>}
+      <p className="auth-switch"><a href="#/login">Go to log in</a></p>
+    </div>
+  </main>;
 }

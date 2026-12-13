@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildKenBurnsFilter, cameraCurve, momentFilters, momentLayout, wrapText } from "../src/services/videoRenderer.js";
-import { normalizeProject } from "../src/validation/project.js";
+import { normalizeProject, upgradeStoredProject } from "../src/validation/project.js";
 
 test("every camera motion has a zoompan curve and long still shots get a slow zoom", () => {
   assert.equal(cameraCurve("push", 3).z, "1+0.12*P");
@@ -13,6 +13,7 @@ test("every camera motion has a zoompan curve and long still shots get a slow zo
   assert.match(cameraCurve("slide-right", 3).x, /\(1-P\)$/);
   assert.equal(cameraCurve("none", 3.5).z, "1");
   assert.equal(cameraCurve("none", 5).z, "1+0.04*P");
+  assert.equal(cameraCurve("hold", 15).z, "1");
   const filter = buildKenBurnsFilter({ bgMotion: "push", duration: 3, width: 1080, height: 1920 });
   assert.match(filter, /scale=2160:3840/);
   assert.match(filter, /zoompan=z='1\+0\.12\*\(on\/89\)'.*d=90:s=1080x1920:fps=30/);
@@ -63,4 +64,11 @@ test("projects keep camera motion and moments; old motion names are upgraded", (
   assert.deepEqual(project.scenes.map(scene => scene.bgMotion), ["pull", "slide-right", "none"]);
   assert.deepEqual(project.scenes[0].moment, { kind: "quote", value: "Hi", label: "Me" });
   assert.equal(project.scenes[1].moment.kind, "none");
+});
+
+test("the caption preference persists and older projects default to captions on", () => {
+  const project = normalizeProject({ title: "Roman Bakery", captionsEnabled: false, scenes: [{ id: "opening", narration: "The oven is already warm." }] });
+  assert.equal(upgradeStoredProject(project).captionsEnabled, false);
+  assert.equal(upgradeStoredProject({ scenes: [] }).captionsEnabled, true);
+  assert.equal(project.scenes[0].narration, "The oven is already warm.");
 });

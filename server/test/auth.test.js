@@ -9,7 +9,7 @@ process.env.CLIPORA_DATA_DIR = dataDir;
 delete process.env.MONGODB_URI;
 delete process.env.JWT_SECRET;
 // Empty values keep dotenv from loading real provider keys from server/.env during tests.
-for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY"]) {
+for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY", "BREVO_API_KEY"]) {
   process.env[key] = "";
 }
 // A project saved before accounts existed (no owner).
@@ -36,6 +36,8 @@ const call = (method, url, { body, token, headers = {} } = {}) => fetch(base + u
   headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...headers },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
+
+
 async function signup(name, email, password = "correct-horse") {
   const res = await call("POST", "/api/auth/signup", { body: { name, email, password } });
   assert.equal(res.status, 201);
@@ -129,7 +131,8 @@ test("a user cannot point their scenes at another user's media files", async () 
 });
 
 test("plan jobs are private to the user who started them", async () => {
-  const started = await call("POST", "/api/ai/plan", { token: alice.token, body: { topic: "Tides", scriptOnly: true, targetSeconds: 30 } });
+  const script = "The tide goes out. The beach gets wider.";
+  const started = await call("POST", "/api/ai/plan", { token: alice.token, body: { topic: "Tides", script, targetSeconds: 30 } });
   assert.equal(started.status, 202);
   const { jobId } = await started.json();
   assert.equal((await (await call("GET", "/api/ai/plan/" + jobId, { token: bob.token })).json()).status, "idle");
@@ -139,8 +142,40 @@ test("plan jobs are private to the user who started them", async () => {
     if (state.status !== "running") break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  // No provider is configured in tests, so the built-in planner writes the draft.
+  // The offline planner splits a supplied script without an external request.
   assert.equal(state.status, "completed");
   assert.equal(state.provider, "Built-in");
-  assert.ok(state.script.length > 50);
+  assert.equal(state.scenes.map(scene => scene.narration).join(" "), script);
+});
+
+test("email verification blocks login, rotates resend links and consumes the link once", async () => {
+  process.env.BREVO_API_KEY = "test-key";
+  process.env.BREVO_SENDER_EMAIL = "sender@example.com";
+  process.env.APP_PUBLIC_URL = base;
+  const normalFetch = globalThis.fetch;
+  const tokens = [];
+  globalThis.fetch = async (url, options) => {
+    if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
+    const message = JSON.parse(options.body);
+    assert.equal(message.to[0].email, "verified@example.com");
+    const link = new URL(message.textContent.split("\n").find(line => line.startsWith(base)));
+    tokens.push(new URLSearchParams(link.hash.split("?")[1]).get("token"));
+    return Response.json({ messageId: "test-message" }, { status: 201 });
+  };
+  try {
+    const body = { name: "Verification Test", email: "verified@example.com", password: "correct-password" };
+    const created = await call("POST", "/api/auth/signup", { body });
+    assert.deepEqual(await created.json(), { verificationRequired: true, sent: true });
+    assert.equal((await call("POST", "/api/auth/login", { body })).status, 403);
+    assert.equal((await call("POST", "/api/auth/resend-verification", { body })).status, 200);
+    assert.equal((await call("POST", "/api/auth/verify-email", { body: { token: tokens[0] } })).status, 400);
+    assert.equal((await call("POST", "/api/auth/verify-email", { body: { token: tokens[1] } })).status, 200);
+    assert.equal((await call("POST", "/api/auth/verify-email", { body: { token: tokens[1] } })).status, 400);
+    assert.equal((await call("POST", "/api/auth/login", { body })).status, 200);
+  } finally {
+    globalThis.fetch = normalFetch;
+    process.env.BREVO_API_KEY = "";
+    delete process.env.BREVO_SENDER_EMAIL;
+    delete process.env.APP_PUBLIC_URL;
+  }
 });

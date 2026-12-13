@@ -7,7 +7,7 @@ const EXPRESSIONS = ["neutral", "happy", "surprised", "focused"];
 const BG_PRESETS = ["mars", "city", "studio", "meadow", "space", "paper"];
 // Camera motion per scene. push = slow zoom in, pull = slow zoom out, slide = sideways drift,
 // zoom-in = very slow zoom for long shots, none = still (long still shots still get a slight zoom on export).
-export const BG_MOTIONS = ["push", "pull", "slide-left", "slide-right", "zoom-in", "none"];
+export const BG_MOTIONS = ["push", "pull", "slide-left", "slide-right", "zoom-in", "hold", "none"];
 const LEGACY_MOTIONS = { "pan-left": "slide-left", "pan-right": "slide-right", "zoom-out": "pull" };
 export const MOMENT_KINDS = ["none", "headline", "stat", "quote"];
 
@@ -98,7 +98,7 @@ export function normalizeProject(payload, existingId) {
     id,
     title: String(payload.title || "Untitled Project").trim().slice(0, 80),
     topic: String(payload.topic || "").trim().slice(0, 500),
-    style: payload.style === "dark-cartoon" ? "dark-cartoon" : "stickman-animation",
+    style: pick(payload.style, ["stickman-animation", "dark-cartoon", "ancient-rome", "ancient-human"], "stickman-animation"),
     aspectRatio: payload.aspectRatio === "16:9" ? "16:9" : "9:16",
     voice: typeof payload.voice === "string" && /^[a-zA-Z0-9_-]{1,60}$/.test(payload.voice) ? payload.voice : "en-US-AndrewNeural",
     referenceSceneId: typeof payload.referenceSceneId === "string" && SAFE_ID.test(payload.referenceSceneId) ? payload.referenceSceneId : "",
@@ -110,6 +110,7 @@ export function normalizeProject(payload, existingId) {
     plannerProvider: str(payload.plannerProvider, 40),
     status: pick(payload.status, STATUSES, "draft"),
     autoMotion: payload.autoMotion === true,
+    captionsEnabled: payload.captionsEnabled !== false,
     renderedAt: typeof payload.renderedAt === "string" && !Number.isNaN(Date.parse(payload.renderedAt)) ? payload.renderedAt.slice(0, 40) : "",
     scenes: (payload.scenes || []).map(sanitizeScene),
     updatedAt: new Date().toISOString(),
@@ -122,6 +123,7 @@ export function upgradeStoredProject(project) {
   return {
     ...project,
     autoMotion: project.autoMotion === true,
+    captionsEnabled: project.captionsEnabled !== false,
     scenes: project.scenes.map(scene => ({
       ...scene,
       bgMotion: normalizeMotion(scene.bgMotion),

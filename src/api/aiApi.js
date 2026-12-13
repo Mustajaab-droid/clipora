@@ -19,6 +19,10 @@ export function regenerateSceneImageApi({ projectId, scene, style, aspectRatio =
   return postJson("/api/ai/regenerate-image", { projectId, scene, style, aspectRatio });
 }
 
+export function previewImagePromptApi(projectId, scene) {
+  return postJson("/api/ai/image-prompt", { projectId, scene });
+}
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Long jobs run in the background on the server; poll until they finish.
@@ -65,6 +69,6 @@ export function previewVoiceApi(voice) {
   return postJson("/api/ai/voice-preview", { voice }, 30000, false);
 }
 
-export function expandImagePromptApi({ scene, style, aspectRatio }) {
-  return postJson("/api/ai/expand-image-prompt", { scene, style, aspectRatio }, 190000);
+export function expandImagePromptApi({ scene, style, aspectRatio, topic }) {
+  return postJson("/api/ai/expand-image-prompt", { scene, style, aspectRatio, topic }, 190000);
 }

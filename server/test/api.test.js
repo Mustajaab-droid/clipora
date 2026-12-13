@@ -8,7 +8,7 @@ const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "clipora-test-"));
 process.env.CLIPORA_DATA_DIR = dataDir;
 delete process.env.MONGODB_URI;
 // Empty values keep dotenv from loading real provider keys from server/.env during tests.
-for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY"]) {
+for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY", "BREVO_API_KEY"]) {
   process.env[key] = "";
 }
 const { createApp } = await import("../src/index.js");

@@ -28,6 +28,28 @@ export async function findUserById(id) {
   return (await userStore.readAll()).find(user => user.id === id) || null;
 }
 
+export async function updateVerification(id, challenge) {
+  const values = { emailVerified: false, ...challenge };
+  if (isMongo()) return Boolean(await UserModel.findOneAndUpdate({ id, emailVerified: false }, { $set: values }));
+  return userStore.update(list => {
+    const found = list.some(user => user.id === id && user.emailVerified === false);
+    return { list: found ? list.map(user => user.id === id ? { ...user, ...values } : user) : list, result: found };
+  });
+}
+
+export async function consumeVerification(hash, now = Date.now()) {
+  if (isMongo()) return Boolean(await UserModel.findOneAndUpdate(
+    { emailVerified: false, verificationHash: hash, verificationExpiresAt: { $gt: now } },
+    { $set: { emailVerified: true }, $unset: { verificationHash: "", verificationExpiresAt: "" } },
+  ));
+  return userStore.update(list => {
+    const match = list.find(user => user.emailVerified === false && user.verificationHash === hash && user.verificationExpiresAt > now);
+    if (!match) return { list, result: false };
+    const { verificationHash, verificationExpiresAt, ...verified } = match;
+    return { list: list.map(user => user.id === match.id ? { ...verified, emailVerified: true } : user), result: true };
+  });
+}
+
 // Returns { user, isFirst }. `isFirst` is true for the very first account on this server.
 export async function createUser(user) {
   const now = new Date().toISOString();

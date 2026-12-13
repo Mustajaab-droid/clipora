@@ -5,6 +5,7 @@ import { ffmpegPath, hasDrawtext } from "./ffmpegBinary.js";
 import { ASSETS_DIR, PUBLIC_DIR, RENDERED_DIR } from "../storage/projectFiles.js";
 import { measureAudioDuration } from "./audioDuration.js";
 import { recordingPath } from "./recordedVoice.js";
+import { isStickmanStyle } from "./stickmanPrompts.js";
 
 const FPS = 30;
 const VALID_XFADES = new Set([
@@ -110,6 +111,8 @@ export function cameraCurve(bgMotion, duration) {
       return { z: "1.10", x: "(iw-iw/zoom)*(1-P)", y: center.y };
     case "zoom-in":
       return { z: "1+0.06*P", ...center };
+    case "hold":
+      return { z: "1", ...center };
     default:
       // A still shot: long ones get a barely visible zoom so the frame never feels frozen.
       return duration >= SLOW_ZOOM_SECONDS ? { z: "1+0.04*P", ...center } : { z: "1", ...center };
@@ -283,13 +286,15 @@ function prepareFonts(tempDir) {
 // ---------------------------------------------------------------------------
 // Scene clips and joining
 // ---------------------------------------------------------------------------
-async function renderSceneClip({ scene, index, tempDir, width, height, fps, tailPadSec, fonts }) {
+async function renderSceneClip({ scene, index, tempDir, width, height, fps, tailPadSec, fonts, captionsEnabled }) {
   const baseDuration = Math.max(0.1, Number(scene.durationSec) || 3.5);
   const clipDuration = Number((baseDuration + tailPadSec).toFixed(3));
   const name = `scene_${String(index).padStart(3, "0")}`;
   const outPath = path.join(tempDir, `${name}.mp4`);
   const assFile = `${name}.ass`;
-  buildAssSubtitleFile({ assPath: path.join(tempDir, assFile), narration: scene.narration, durationSec: baseDuration, width, height });
+  if (captionsEnabled) {
+    buildAssSubtitleFile({ assPath: path.join(tempDir, assFile), narration: scene.narration, durationSec: baseDuration, width, height });
+  }
 
   const hasImage = scene.imagePath && fs.existsSync(scene.imagePath);
   const hasAudio = scene.audioPath && fs.existsSync(scene.audioPath);
@@ -307,7 +312,7 @@ async function renderSceneClip({ scene, index, tempDir, width, height, fps, tail
   const motion = hasImage
     ? buildKenBurnsFilter({ bgMotion: scene.bgMotion || "none", duration: clipDuration, width, height, fps })
     : `scale=${width}:${height},setsar=1,fps=${fps}`;
-  const graph = [`[0:v]${motion},ass=${assFile}[base]`];
+  const graph = [`[0:v]${motion}${captionsEnabled ? `,ass=${assFile}` : ""}[base]`];
   let videoOut = "[base]";
   const layout = fonts ? momentLayout(scene.moment, width, height) : null;
   if (layout) {
@@ -428,7 +433,7 @@ export async function renderProjectVideo({ project, outputDir }) {
 
   const { width, height } = getDimensions(project.aspectRatio);
   const fps = FPS;
-  const useHardCuts = project.style === "stickman-animation";
+  const useHardCuts = isStickmanStyle(project.style);
   const transDur = useHardCuts ? 0 : 0.4;
   const scenes = Array.isArray(project.scenes) ? project.scenes : [];
   if (!scenes.length) throw new Error("Cannot render video with zero scenes.");
@@ -446,7 +451,7 @@ export async function renderProjectVideo({ project, outputDir }) {
       // Add transDur tail pad on non-final scenes so xfade overlap preserves 100% of voiceover
       renderedClips.push(await renderSceneClip({
         scene: { ...scenes[i], durationSec: counts[i] / fps },
-        index: i, tempDir, width, height, fps, fonts,
+        index: i, tempDir, width, height, fps, fonts, captionsEnabled: project.captionsEnabled !== false,
         tailPadSec: isLast ? 0 : transDur,
       }));
     }

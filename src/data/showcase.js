@@ -94,11 +94,11 @@ export const MARQUEE_TEMPLATES = [
 export const FAQ_ITEMS = [
   {
     q: "Does Clipora cost anything to run?",
-    a: "No paid APIs are needed. Scripts come from the free Groq or Gemini tiers with a built-in planner as a backup, images from Cloudflare Workers AI's free daily allowance, voiceovers from free Edge TTS voices, and the MP4 is rendered on your own machine with FFmpeg.",
+    a: "No paid APIs are needed. Draft scripts with Groq or Gemini, generate images with Cloudflare Workers AI, and render the MP4 on your machine with FFmpeg.",
   },
   {
     q: "What happens if the AI script service is down or out of quota?",
-    a: "Clipora tries Groq first, then Gemini 2.5 Flash. If both fail, its built-in planner writes a draft script and storyboard so you never hit a dead end. You can edit everything before generating media.",
+    a: "Clipora tries Groq first, then Gemini 2.5 Flash. You can also paste your own script and write or upload visuals for each shot.",
   },
   {
     q: "How does the camera motion work?",

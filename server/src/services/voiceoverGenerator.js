@@ -1,5 +1,6 @@
 import { measureAudioDuration } from "./audioDuration.js";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { ffmpegPath } from "./ffmpegBinary.js";
 import fs from "node:fs/promises";
@@ -31,6 +32,8 @@ export function voiceProvider() {
   return process.env.FISH_AUDIO_API_KEY?.trim() ? "fish" : "edge";
 }
 
+const fishVoiceId = () => process.env.FISH_AUDIO_VOICE_ID?.trim() || "933563129e564b19a115bedd57b7406a";
+
 const FISH_ERRORS = {
   401: "Fish Audio rejected the API key. Check FISH_AUDIO_API_KEY in server/.env.",
   402: "Fish Audio needs credits or a plan for this model. Add credits or use FISH_AUDIO_MODEL=s3-pro-free.",
@@ -40,7 +43,7 @@ const FISH_ERRORS = {
 };
 
 async function synthesizeWithFish(text) {
-  const voiceId = process.env.FISH_AUDIO_VOICE_ID?.trim();
+  const voiceId = fishVoiceId();
   const body = {
     text,
     format: "mp3",
@@ -48,7 +51,7 @@ async function synthesizeWithFish(text) {
     normalize: true,
     language: "en",
     latency: "normal",
-    ...(voiceId ? { reference_id: voiceId } : {}),
+    reference_id: voiceId,
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await fetch("https://api.fish.audio/v1/tts", {
@@ -93,10 +96,14 @@ async function synthesizeWithEdge(text, voice) {
 
 export async function generateVoicePreview(voice = DEFAULT_VOICE) {
   const safeVoice = sanitizeVoiceId(voice);
+  const useFish = voiceProvider() === "fish";
+  const previewId = useFish ? "fish-" + createHash("sha256")
+    .update(JSON.stringify([process.env.FISH_AUDIO_MODEL?.trim() || "s3-pro-free", fishVoiceId()]))
+    .digest("hex").slice(0, 16) : safeVoice;
   const dir = path.join(PUBLIC_ASSETS_DIR, "_previews");
   await fs.mkdir(dir, { recursive: true });
-  const filePath = path.join(dir, `${safeVoice}.mp3`);
-  const audioUrl = `/assets/_previews/${safeVoice}.mp3`;
+  const filePath = path.join(dir, `${previewId}.mp3`);
+  const audioUrl = `/assets/_previews/${previewId}.mp3`;
   try {
     const stat = await fs.stat(filePath);
     if (stat.size > 100) return { audioUrl, voice: safeVoice };
@@ -104,13 +111,12 @@ export async function generateVoicePreview(voice = DEFAULT_VOICE) {
     // not cached yet
   }
   const sampleText = "Welcome to Clipora. Here is how this voice sounds for your story.";
-  const audio = await synthesizeWithEdge(sampleText, safeVoice);
+  const audio = useFish ? await synthesizeWithFish(sampleText) : await synthesizeWithEdge(sampleText, safeVoice);
   await fs.writeFile(filePath, audio);
   return { audioUrl, voice: safeVoice };
 }
 
 export async function generateSceneVoiceover({ projectId, scene, voice }) {
-  const explicitVoice = typeof voice === "string" && VOICE_PRESETS.some((v) => v.id === voice);
   const safeVoice = sanitizeVoiceId(voice);
   const text = (scene.narration || scene.caption || "").trim();
   if (!text) throw new Error("Scene narration is empty.");
@@ -119,7 +125,7 @@ export async function generateSceneVoiceover({ projectId, scene, voice }) {
   const dir = path.join(PUBLIC_ASSETS_DIR, projectId);
   await fs.mkdir(dir, { recursive: true });
 
-  const useFish = !explicitVoice && voiceProvider() === "fish";
+  const useFish = voiceProvider() === "fish";
   const audio = useFish ? await synthesizeWithFish(text) : await synthesizeWithEdge(text, safeVoice);
   const source = useFish ? "fish" : "edge";
   const filePath = path.join(dir, `${scene.id}.mp3`);
@@ -146,7 +152,7 @@ export async function generateSceneVoiceover({ projectId, scene, voice }) {
       await fs.unlink(fittedPath).catch(() => {});
     }
   }
-  return { audioUrl: `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`, audioDuration, voiceSource: source, voiceId: useFish ? "" : safeVoice };
+  return { audioUrl: `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`, audioDuration, voiceSource: source, voiceId: useFish ? fishVoiceId() : safeVoice };
 }
 
 const exec = promisify(execFile);
@@ -179,12 +185,13 @@ async function fitShortVoiceover(input, output, duration) {
 export async function generateProjectVoiceovers({ projectId, scenes, voice, force = false, onProgress = () => {} }) {
   const explicitVoice = typeof voice === "string" && VOICE_PRESETS.some((v) => v.id === voice);
   const safeVoice = explicitVoice ? voice : undefined;
-  const targetProvider = explicitVoice ? "edge" : voiceProvider();
+  const targetProvider = voiceProvider();
   const updated = [];
   for (const [index, scene] of scenes.entries()) {
     onProgress(index, scenes.length);
     // Keep existing audio unless provider or selected voice changed, so one video never mixes voices.
-    const sameVoice = !explicitVoice || !scene.voiceId || scene.voiceId === safeVoice;
+    const sameVoice = targetProvider === "fish" ? scene.voiceId === fishVoiceId() :
+      !explicitVoice || !scene.voiceId || scene.voiceId === safeVoice;
     if (scene.audioUrl && scene.audioDuration > 0 && !force && (scene.voiceSource || "edge") === targetProvider && sameVoice) {
       updated.push(scene);
       continue;
