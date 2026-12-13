@@ -1,0 +1,58 @@
+import { useEffect, useRef } from "react";
+
+// Chatwoot live chat. The website token is public by design; set VITE_CHATWOOT_TOKEN to an
+// empty value to turn the widget off.
+const TOKEN = (import.meta.env.VITE_CHATWOOT_TOKEN ?? "eaYm9B8WAs3tARmgscUTeLJw").trim();
+const BASE_URL = (import.meta.env.VITE_CHATWOOT_BASE_URL || "https://app.chatwoot.com").trim().replace(/\/+$/, "");
+
+let readyPromise = null;
+
+// Adds the Chatwoot script once and resolves with window.$chatwoot when the widget is ready.
+function loadChatwoot() {
+  if (!readyPromise) {
+    readyPromise = new Promise(resolve => {
+      window.addEventListener("chatwoot:ready", () => resolve(window.$chatwoot), { once: true });
+      window.chatwootSettings = { position: "right", type: "standard" };
+      const script = document.createElement("script");
+      script.src = `${BASE_URL}/packs/js/sdk.js`;
+      script.async = true;
+      script.onload = () => window.chatwootSDK?.run({ websiteToken: TOKEN, baseUrl: BASE_URL });
+      document.body.appendChild(script);
+    });
+  }
+  return readyPromise;
+}
+
+export function ChatWidget({ hidden, user }) {
+  const identified = useRef(false);
+
+  useEffect(() => {
+    if (TOKEN) loadChatwoot();
+  }, []);
+
+  // Hidden in the editor (CSS in app.css), so it never covers the editor's buttons.
+  useEffect(() => {
+    document.documentElement.classList.toggle("chat-hidden", hidden);
+    if (hidden && TOKEN) loadChatwoot().then(chat => chat?.toggle("close"));
+  }, [hidden]);
+
+  // Tell Chatwoot who is chatting; forget them on logout.
+  const id = user?.id || "";
+  const name = user?.name || "";
+  const email = user?.email || "";
+  useEffect(() => {
+    if (!TOKEN) return;
+    loadChatwoot().then(chat => {
+      if (!chat) return;
+      if (id) {
+        chat.setUser(id, { name, email });
+        identified.current = true;
+      } else if (identified.current) {
+        chat.reset();
+        identified.current = false;
+      }
+    });
+  }, [id, name, email]);
+
+  return null;
+}

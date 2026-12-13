@@ -10,6 +10,7 @@ import { fetchMe } from "./api/authApi";
 import { clearSession, OFFLINE_MESSAGE, readSession, setUnauthorizedHandler, writeSession } from "./api/http";
 import { createDemoProject } from "./data/showcase";
 import { readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
+import { ChatWidget } from "./components/ChatWidget";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
 import { LoginPage } from "./pages/LoginPage";
@@ -394,6 +395,7 @@ export function App() {
       )}
       {content}
       {!isEditor && !isAuthPage && <Footer />}
+      <ChatWidget hidden={isEditor} user={user} />
     </div>
   );
 }

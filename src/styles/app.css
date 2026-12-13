@@ -3167,3 +3167,9 @@ select {
 .voice-picker-row .btn-sm {
   flex-shrink: 0;
 }
+
+/* Chatwoot live chat: hidden inside the video editor (class set by ChatWidget). */
+.chat-hidden .woot--bubble-holder,
+.chat-hidden .woot-widget-holder {
+  display: none !important;
+}
