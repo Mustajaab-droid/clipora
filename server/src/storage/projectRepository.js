@@ -54,7 +54,7 @@ export async function upsertProject(userId, id, project) {
       return strip(await ProjectModel.findOneAndUpdate(
         { id, userId },
         { $set: record },
-        { new: true, upsert: true, runValidators: true }
+        { returnDocument: "after", upsert: true, runValidators: true }
       ).lean());
     } catch (error) {
       if (error.code === 11000) throw notFound();
@@ -81,7 +81,7 @@ export async function modifyProject(id, change) {
     return strip(await ProjectModel.findOneAndUpdate(
       { id },
       { $set: { ...rest, updatedAt: new Date() } },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     ).lean());
   }
   return updateFile(async list => {
