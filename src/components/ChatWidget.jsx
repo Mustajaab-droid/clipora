@@ -23,6 +23,11 @@ function loadChatwoot() {
   return readyPromise;
 }
 
+// Resolves with window.$chatwoot once the widget is ready; never resolves when it is off or blocked.
+export function whenChatReady() {
+  return TOKEN ? loadChatwoot() : new Promise(() => {});
+}
+
 export function ChatWidget({ hidden, user }) {
   const identified = useRef(false);
 

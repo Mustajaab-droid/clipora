@@ -16,6 +16,7 @@ import { Navbar } from "./components/Navbar";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { VerifyEmailPage } from "./components/AuthForm";
+import { ContactPage } from "./pages/ContactPage";
 import { CreateProjectPage } from "./pages/CreateProjectPage";
 import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -319,6 +320,8 @@ export function App() {
     content = <StylesPage />;
   } else if (path === "/verify-email") {
     content = <VerifyEmailPage key={params.get("token")} token={params.get("token")} />;
+  } else if (path === "/contact") {
+    content = <ContactPage key={userId} user={user} />;
   } else if (path === "/forgot-password") {
     content = <ForgotPasswordPage />;
   } else if (path === "/reset-password") {

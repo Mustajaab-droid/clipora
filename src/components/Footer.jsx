@@ -32,6 +32,7 @@ export function Footer() {
             <h3>Account</h3>
             <a href="#/login">Log in</a>
             <a href="#/signup">Sign up</a>
+            <a href="#/contact">Contact us</a>
           </div>
         </div>
       </div>

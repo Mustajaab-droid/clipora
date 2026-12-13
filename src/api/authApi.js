@@ -28,3 +28,7 @@ export function forgotPasswordApi(email) {
 export function resetPasswordApi(token, password) {
   return apiFetch("/api/auth/reset-password", { method: "POST", json: { token, password }, auth: false, timeoutMs: 20000 });
 }
+
+export function contactApi(message) {
+  return apiFetch("/api/contact", { method: "POST", json: message, auth: false, timeoutMs: 20000 });
+}

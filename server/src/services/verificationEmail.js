@@ -20,14 +20,15 @@ export function verificationSettings() {
 }
 
 // Sends one plain-text email through Brevo's HTTPS API. Returns false instead of throwing.
-async function sendEmail(email, subject, textContent, label) {
+export async function sendEmail(email, subject, textContent, label, { replyTo } = {}) {
   try {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "Content-Type": "application/json", "api-key": process.env.BREVO_API_KEY.trim() },
       body: JSON.stringify({
-        sender: { name: "Clipora", email: verificationSettings().sender },
+        sender: { name: "Clipora", email: process.env.BREVO_SENDER_EMAIL.trim() },
         to: [{ email }],
+        ...(replyTo ? { replyTo } : {}),
         subject,
         textContent,
       }),

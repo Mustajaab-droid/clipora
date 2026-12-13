@@ -62,6 +62,7 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
     { href: "#/", label: "Overview", active: route === "/" },
     { href: "#/styles", label: "Styles", active: route === "/styles" },
     { href: "#/projects", label: "Projects", active: route === "/projects" },
+    { href: "#/contact", label: "Contact", active: route === "/contact" },
   ];
 
   return (

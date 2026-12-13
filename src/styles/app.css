@@ -3173,3 +3173,43 @@ select {
 .chat-hidden .woot-widget-holder {
   display: none !important;
 }
+
+/* Contact page */
+.contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.contact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.contact-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.contact-card > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.contact-card > .btn-primary {
+  align-self: flex-start;
+}
+
+.contact-sent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .contact-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -51,6 +51,9 @@ services:
         sync: false
       - key: BREVO_SENDER_EMAIL
         sync: false
+      # Address that receives "Contact us" messages.
+      - key: CONTACT_TO_EMAIL
+        sync: false
 
       # ---- Script planning (free tiers; the built-in planner is used when both are missing) ----
       - key: GROQ_API_KEY

@@ -10,6 +10,7 @@ import projectsRouter from "./routes/projects.js";
 import aiRouter from "./routes/ai.js";
 import renderRouter from "./routes/render.js";
 import authRouter from "./routes/auth.js";
+import contactRouter from "./routes/contact.js";
 import { requireAuth } from "./middleware/auth.js";
 import { plannerProviders } from "./services/scriptPlanner.js";
 import { imageProvider } from "./services/imageGenerator.js";
@@ -56,6 +57,8 @@ export function createApp() {
   app.use("/api/auth", (req, res, next) => (req.method === "GET" ? next() : authLimiter(req, res, next)));
   app.use("/api/ai", (req, res, next) => (req.method === "GET" ? next() : aiLimiter(req, res, next)));
   app.use("/api/render", (req, res, next) => (req.method === "GET" ? next() : renderLimiter(req, res, next)));
+  // Contact form messages per IP, against spam.
+  app.use("/api/contact", limiter(15, Number(process.env.RATE_LIMIT_CONTACT) || 5));
 
   app.use("/assets", express.static(ASSETS_DIR));
   app.use("/rendered", express.static(RENDERED_DIR));
@@ -73,6 +76,7 @@ export function createApp() {
   });
 
   app.use("/api/auth", authRouter);
+  app.use("/api/contact", contactRouter);
   app.use("/api/projects", requireAuth, projectsRouter);
   // /api/ai keeps GET /voices and POST /voice-preview public; the router requires a login for the rest.
   app.use("/api/ai", aiRouter);
