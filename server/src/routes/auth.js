@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { requireAuth, signToken } from "../middleware/auth.js";
-import { consumeVerification, createUser, findUserByEmail, publicUser, updateVerification } from "../storage/userRepository.js";
-import { hashVerificationToken, newVerificationChallenge, sendVerificationEmail, verificationEnabled, verificationSettings } from "../services/verificationEmail.js";
+import { consumePasswordReset, consumeVerification, createUser, findUserByEmail, publicUser, setPasswordReset, updateVerification } from "../storage/userRepository.js";
+import {
+  hashVerificationToken, newPasswordResetChallenge, newVerificationChallenge, sendPasswordResetEmail, sendVerificationEmail,
+  verificationEnabled, verificationSettings,
+} from "../services/verificationEmail.js";
 import { claimUnownedProjects } from "../storage/projectRepository.js";
 
 const router = Router();
@@ -18,6 +21,11 @@ function readCredentials(body) {
   return { email, password };
 }
 
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const PASSWORD_RULE = "Use a password with at least 8 characters and no more than 72 UTF-8 bytes.";
+const badPassword = password => password.length < 8 || Buffer.byteLength(password) > 72;
+const RESET_SENT = "If that email has an account, we sent a link to reset the password. Check your inbox.";
+
 const session = user => ({ token: signToken(user), user: publicUser(user) });
 
 // POST /api/auth/signup { name, email, password }
@@ -27,9 +35,7 @@ router.post("/signup", async (req, res, next) => {
     const { email, password } = readCredentials(req.body);
     if (!name || name.length > 60) return res.status(400).json({ error: "Enter your name (up to 60 characters)." });
     if (!EMAIL.test(email) || email.length > 254) return res.status(400).json({ error: "Enter a valid email address." });
-    if (password.length < 8 || Buffer.byteLength(password) > 72) {
-      return res.status(400).json({ error: "Use a password with at least 8 characters and no more than 72 UTF-8 bytes." });
-    }
+    if (badPassword(password)) return res.status(400).json({ error: PASSWORD_RULE });
     const verification = verificationEnabled() ? newVerificationChallenge() : null;
     if (verification) verificationSettings();
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -70,7 +76,7 @@ router.post("/login", async (req, res, next) => {
 router.post("/verify-email", async (req, res, next) => {
   try {
     const token = req.body?.token;
-    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) || !(await consumeVerification(hashVerificationToken(token)))) {
+    if (typeof token !== "string" || !TOKEN.test(token) || !(await consumeVerification(hashVerificationToken(token)))) {
       return res.status(400).json({ error: "This verification link is invalid, expired, or already used. Log in to request a new link." });
     }
     return res.json({ verified: true });
@@ -93,6 +99,43 @@ router.post("/resend-verification", async (req, res, next) => {
     if (!(await updateVerification(user.id, challenge))) return res.json({ verified: true });
     if (!(await sendVerificationEmail(email, token))) return res.status(503).json({ error: "Could not send the verification email. Try again later." });
     return res.json({ sent: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// POST /api/auth/forgot-password { email }
+// Always gives the same answer, so nobody can find out which emails have an account. The email is
+// sent after the answer, so the response time does not reveal it either.
+router.post("/forgot-password", async (req, res, next) => {
+  try {
+    const { email } = readCredentials(req.body);
+    if (!EMAIL.test(email) || email.length > 254) return res.status(400).json({ error: "Enter a valid email address." });
+    if (!verificationEnabled()) return res.status(503).json({ error: "Email delivery is temporarily unavailable." });
+    verificationSettings();
+    res.json({ message: RESET_SENT });
+    const user = await findUserByEmail(email);
+    if (!user) return undefined;
+    const { token, challenge } = newPasswordResetChallenge();
+    if (await setPasswordReset(user.id, challenge)) await sendPasswordResetEmail(user.email, token);
+    return undefined;
+  } catch (error) {
+    if (res.headersSent) return console.warn("[auth] Password reset email failed:", error.message);
+    return next(error);
+  }
+});
+
+// POST /api/auth/reset-password { token, password }
+router.post("/reset-password", async (req, res, next) => {
+  try {
+    const token = req.body?.token;
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    const invalid = { error: "This reset link is invalid, expired, or already used. Ask for a new link." };
+    if (typeof token !== "string" || !TOKEN.test(token)) return res.status(400).json(invalid);
+    if (badPassword(password)) return res.status(400).json({ error: PASSWORD_RULE });
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    if (!(await consumePasswordReset(hashVerificationToken(token), passwordHash))) return res.status(400).json(invalid);
+    return res.json({ reset: true });
   } catch (error) {
     return next(error);
   }

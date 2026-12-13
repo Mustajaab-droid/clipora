@@ -19,6 +19,7 @@ import { VerifyEmailPage } from "./components/AuthForm";
 import { CreateProjectPage } from "./pages/CreateProjectPage";
 import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { StylesPage } from "./pages/StylesPage";
 
@@ -318,6 +319,10 @@ export function App() {
     content = <StylesPage />;
   } else if (path === "/verify-email") {
     content = <VerifyEmailPage key={params.get("token")} token={params.get("token")} />;
+  } else if (path === "/forgot-password") {
+    content = <ForgotPasswordPage />;
+  } else if (path === "/reset-password") {
+    content = <ResetPasswordPage key={params.get("token")} token={params.get("token")} />;
   } else if (isAuthPage) {
     const Page = path === "/signup" ? SignupPage : LoginPage;
     content = <Page next={params.get("next") || ""} onAuthenticated={handleAuthenticated} />;

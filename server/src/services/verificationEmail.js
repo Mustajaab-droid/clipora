@@ -19,26 +19,45 @@ export function verificationSettings() {
   return { sender, url };
 }
 
-export async function sendVerificationEmail(email, token) {
-  const { sender, url } = verificationSettings();
-  url.hash = "/verify-email?token=" + encodeURIComponent(token);
+// Sends one plain-text email through Brevo's HTTPS API. Returns false instead of throwing.
+async function sendEmail(email, subject, textContent, label) {
   try {
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "Content-Type": "application/json", "api-key": process.env.BREVO_API_KEY.trim() },
       body: JSON.stringify({
-        sender: { name: "Clipora", email: sender },
+        sender: { name: "Clipora", email: verificationSettings().sender },
         to: [{ email }],
-        subject: "Verify your Clipora email",
-        textContent: "Verify your Clipora email within 30 minutes.\n\n" + url.href +
-          "\n\nIf you did not sign up for Clipora, you can ignore this email.",
+        subject,
+        textContent,
       }),
       signal: AbortSignal.timeout(10000),
     });
     if (response.ok) return true;
-    console.warn("[auth] Brevo verification email rejected (HTTP " + response.status + ").");
+    console.warn("[auth] Brevo " + label + " email rejected (HTTP " + response.status + ").");
   } catch (error) {
-    console.warn("[auth] Brevo verification email unavailable (" + error.name + ").");
+    console.warn("[auth] Brevo " + label + " email unavailable (" + error.name + ").");
   }
   return false;
+}
+
+export async function sendVerificationEmail(email, token) {
+  const { url } = verificationSettings();
+  url.hash = "/verify-email?token=" + encodeURIComponent(token);
+  return sendEmail(email, "Verify your Clipora email", "Verify your Clipora email within 30 minutes.\n\n" + url.href +
+    "\n\nIf you did not sign up for Clipora, you can ignore this email.", "verification");
+}
+
+// Password reset: a one-time link valid for 1 hour. Only the token's hash is stored.
+export function newPasswordResetChallenge() {
+  const token = crypto.randomBytes(32).toString("base64url");
+  return { token, challenge: { resetHash: hashVerificationToken(token), resetExpiresAt: Date.now() + 60 * 60_000 } };
+}
+
+export async function sendPasswordResetEmail(email, token) {
+  const { url } = verificationSettings();
+  url.hash = "/reset-password?token=" + encodeURIComponent(token);
+  return sendEmail(email, "Reset your Clipora password", "Someone asked to reset the password of your Clipora account. " +
+    "Open this link within 1 hour to choose a new password:\n\n" + url.href +
+    "\n\nIf you did not ask for this, you can ignore this email. Your password stays the same.", "password reset");
 }

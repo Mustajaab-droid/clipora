@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 52 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 54 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
 - Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
@@ -44,6 +44,8 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 - Input validated in `validation/project.js`; media URLs restricted to `/assets/` or our own `res.cloudinary.com/<cloud>/…/clipora/<id>/`, and to the user's own projects.
 - Auth: JWT (`middleware/auth.js`, `routes/auth.js`, bcryptjs). `/api/projects`, `/api/ai` (except voices/voice-preview)
   and `/api/render` are scoped to `req.user.id`; other users' projects answer 404. First account claims ownerless projects.
+  Forgot password: Brevo email with a 1-hour one-time link (hash stored); reset raises the user's `tokenVersion`,
+  and JWTs carry `ver`, so older sessions stop working.
 - Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
   App.jsx keeps a per-user localStorage cache and an ordered save queue (Saving…/Saved/Not saved · Retry in the editor).
 - CORS closed by default; CLIENT_URL = comma-separated allowed sites (trailing / ignored, Authorization header allowed).

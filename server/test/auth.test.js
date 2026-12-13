@@ -179,3 +179,82 @@ test("email verification blocks login, rotates resend links and consumes the lin
     delete process.env.APP_PUBLIC_URL;
   }
 });
+
+test("forgot password gives the same answer for every email, and a reset link works once and logs out old sessions", async () => {
+  process.env.BREVO_API_KEY = "test-key";
+  process.env.BREVO_SENDER_EMAIL = "sender@example.com";
+  process.env.APP_PUBLIC_URL = base;
+  const normalFetch = globalThis.fetch;
+  const sent = [];
+  let notify = () => {};
+  globalThis.fetch = async (url, options) => {
+    if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
+    const message = JSON.parse(options.body);
+    const link = new URL(message.textContent.split("\n").find(line => line.startsWith(base)));
+    assert.equal(link.hash.split("?")[0], "#/reset-password");
+    sent.push({ to: message.to[0].email, subject: message.subject, token: new URLSearchParams(link.hash.split("?")[1]).get("token") });
+    notify();
+    return Response.json({ messageId: "test-message" }, { status: 201 });
+  };
+  // The email is sent just after the answer, so wait for it.
+  const nextEmail = () => new Promise(resolve => { notify = resolve; });
+  const forgot = email => call("POST", "/api/auth/forgot-password", { body: { email } });
+  try {
+    const oldSession = await (await call("POST", "/api/auth/login", { body: { email: "bob@example.com", password: "correct-horse" } })).json();
+    assert.equal((await call("GET", "/api/auth/me", { token: oldSession.token })).status, 200);
+
+    assert.equal((await forgot("not-an-email")).status, 400);
+    const unknown = await forgot("nobody@example.com");
+    const firstEmail = nextEmail();
+    const known = await forgot("BOB@example.com");
+    assert.equal(unknown.status, 200);
+    assert.equal(known.status, 200);
+    assert.deepEqual(await unknown.json(), await known.json());
+    await firstEmail;
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "bob@example.com");
+    assert.match(sent[0].subject, /reset/i);
+
+    // Only the token's hash is stored, with a 1-hour expiry.
+    const stored = JSON.parse(await fs.readFile(path.join(dataDir, "users.json"), "utf8")).find(user => user.email === "bob@example.com");
+    assert.ok(stored.resetHash);
+    assert.doesNotMatch(JSON.stringify(stored), new RegExp(sent[0].token));
+    assert.ok(stored.resetExpiresAt > Date.now() + 59 * 60_000 && stored.resetExpiresAt <= Date.now() + 60 * 60_000);
+
+    const reset = body => call("POST", "/api/auth/reset-password", { body });
+    assert.equal((await reset({ token: sent[0].token, password: "short" })).status, 400);
+    assert.equal((await reset({ token: "x".repeat(43), password: "new-password-1" })).status, 400);
+    assert.equal((await reset({ token: sent[0].token, password: "new-password-1" })).status, 200);
+    assert.equal((await reset({ token: sent[0].token, password: "new-password-2" })).status, 400);
+
+    const old = await call("GET", "/api/auth/me", { token: oldSession.token });
+    assert.equal(old.status, 401);
+    assert.match((await old.json()).error, /password was changed/);
+    assert.equal((await call("POST", "/api/auth/login", { body: { email: "bob@example.com", password: "correct-horse" } })).status, 401);
+    const fresh = await call("POST", "/api/auth/login", { body: { email: "bob@example.com", password: "new-password-1" } });
+    assert.equal(fresh.status, 200);
+    assert.equal((await call("GET", "/api/auth/me", { token: (await fresh.json()).token })).status, 200);
+    const after = JSON.parse(await fs.readFile(path.join(dataDir, "users.json"), "utf8")).find(user => user.email === "bob@example.com");
+    assert.equal(after.resetHash, undefined);
+    assert.equal(after.tokenVersion, 1);
+
+    // An expired link is refused.
+    const secondEmail = nextEmail();
+    await forgot("bob@example.com");
+    await secondEmail;
+    const users = JSON.parse(await fs.readFile(path.join(dataDir, "users.json"), "utf8"));
+    await fs.writeFile(path.join(dataDir, "users.json"), JSON.stringify(users.map(user =>
+      user.email === "bob@example.com" ? { ...user, resetExpiresAt: Date.now() - 1 } : user)));
+    assert.equal((await reset({ token: sent[1].token, password: "new-password-3" })).status, 400);
+  } finally {
+    globalThis.fetch = normalFetch;
+    process.env.BREVO_API_KEY = "";
+    delete process.env.BREVO_SENDER_EMAIL;
+    delete process.env.APP_PUBLIC_URL;
+  }
+});
+
+test("forgot password answers 503 for every email while email delivery is not set up", async () => {
+  const res = await call("POST", "/api/auth/forgot-password", { body: { email: "alice@example.com" } });
+  assert.equal(res.status, 503);
+});

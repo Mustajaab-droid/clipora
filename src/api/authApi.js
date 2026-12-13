@@ -20,3 +20,11 @@ export function verifyEmailApi(token) {
 export function resendVerificationApi(email, password) {
   return apiFetch("/api/auth/resend-verification", { method: "POST", json: { email, password }, auth: false });
 }
+
+export function forgotPasswordApi(email) {
+  return apiFetch("/api/auth/forgot-password", { method: "POST", json: { email }, auth: false, timeoutMs: 20000 });
+}
+
+export function resetPasswordApi(token, password) {
+  return apiFetch("/api/auth/reset-password", { method: "POST", json: { token, password }, auth: false, timeoutMs: 20000 });
+}

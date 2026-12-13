@@ -36,7 +36,8 @@ export function jwtSecret() {
 }
 
 export function signToken(user) {
-  return jwt.sign({ sub: user.id }, jwtSecret(), { expiresIn: TOKEN_TTL, algorithm: "HS256" });
+  // `ver` must match the account's tokenVersion, so a password reset logs out older sessions.
+  return jwt.sign({ sub: user.id, ver: user.tokenVersion || 0 }, jwtSecret(), { expiresIn: TOKEN_TTL, algorithm: "HS256" });
 }
 
 const unauthorized = (res, message = "Please log in to continue.") => res.status(401).json({ error: message });
@@ -55,6 +56,7 @@ export async function requireAuth(req, res, next) {
   try {
     const user = typeof payload?.sub === "string" ? await findUserById(payload.sub) : null;
     if (!user) return unauthorized(res, "This account no longer exists. Please sign up again.");
+    if ((payload.ver || 0) !== (user.tokenVersion || 0)) return unauthorized(res, "Your password was changed. Please log in again.");
     if (user.emailVerified === false) return unauthorized(res, "Verify your email before logging in.");
     req.user = publicUser(user);
     return next();

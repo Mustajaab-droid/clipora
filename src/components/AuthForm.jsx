@@ -126,7 +126,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           <div className="form-field">
             <div className="field-label-row">
               <label htmlFor="auth-password">Password</label>
-              {isSignup && <span className="field-hint">At least 8 characters</span>}
+              {isSignup ? <span className="field-hint">At least 8 characters</span> : <a href="#/forgot-password" className="field-hint">Forgot password?</a>}
             </div>
             <div className="password-field">
               <input id="auth-password" type={showPassword ? "text" : "password"} required minLength={isSignup ? 8 : undefined} maxLength={128}

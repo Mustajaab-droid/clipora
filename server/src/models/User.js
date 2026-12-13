@@ -9,6 +9,10 @@ const UserSchema = new mongoose.Schema(
     emailVerified: Boolean,
     verificationHash: String,
     verificationExpiresAt: Number,
+    resetHash: String,
+    resetExpiresAt: Number,
+    // Raised when the password is reset; login tokens carrying an older number stop working.
+    tokenVersion: Number,
   },
   { timestamps: true }
 );

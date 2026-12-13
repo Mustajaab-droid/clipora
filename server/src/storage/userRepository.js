@@ -50,6 +50,30 @@ export async function consumeVerification(hash, now = Date.now()) {
   });
 }
 
+export async function setPasswordReset(id, challenge) {
+  if (isMongo()) return Boolean(await UserModel.findOneAndUpdate({ id }, { $set: challenge }));
+  return userStore.update(list => {
+    const found = list.some(user => user.id === id);
+    return { list: found ? list.map(user => user.id === id ? { ...user, ...challenge } : user) : list, result: found };
+  });
+}
+
+// Uses a reset token once: saves the new password hash, deletes the token and raises tokenVersion,
+// which logs out every existing session of that account. Returns false for unknown or expired tokens.
+export async function consumePasswordReset(hash, passwordHash, now = Date.now()) {
+  if (isMongo()) return Boolean(await UserModel.findOneAndUpdate(
+    { resetHash: hash, resetExpiresAt: { $gt: now } },
+    { $set: { passwordHash }, $unset: { resetHash: "", resetExpiresAt: "" }, $inc: { tokenVersion: 1 } },
+  ));
+  return userStore.update(list => {
+    const match = list.find(user => user.resetHash === hash && user.resetExpiresAt > now);
+    if (!match) return { list, result: false };
+    const { resetHash: _resetHash, resetExpiresAt: _resetExpiresAt, ...rest } = match;
+    const saved = { ...rest, passwordHash, tokenVersion: (match.tokenVersion || 0) + 1, updatedAt: new Date().toISOString() };
+    return { list: list.map(user => user.id === match.id ? saved : user), result: true };
+  });
+}
+
 // Returns { user, isFirst }. `isFirst` is true for the very first account on this server.
 export async function createUser(user) {
   const now = new Date().toISOString();
