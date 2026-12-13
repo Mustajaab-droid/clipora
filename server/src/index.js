@@ -9,9 +9,12 @@ import { connectDatabase, getStorageMode } from "./config/db.js";
 import projectsRouter from "./routes/projects.js";
 import aiRouter from "./routes/ai.js";
 import renderRouter from "./routes/render.js";
+import authRouter from "./routes/auth.js";
+import { requireAuth } from "./middleware/auth.js";
+import { plannerProviders } from "./services/scriptPlanner.js";
+import { imageProvider } from "./services/imageGenerator.js";
 import { ASSETS_DIR, RENDERED_DIR } from "./storage/projectFiles.js";
 import { resetInterruptedStatuses } from "./storage/startup.js";
-import { voiceProvider } from "./services/voiceoverGenerator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, process.env.CLIENT_DIST || "../../dist");
@@ -39,6 +42,9 @@ export function createApp() {
   // Stricter limits on the routes that spend AI provider quota or CPU time.
   const aiLimiter = limiter(15, Number(process.env.RATE_LIMIT_AI) || 60);
   const renderLimiter = limiter(15, Number(process.env.RATE_LIMIT_RENDER) || 10);
+  // Login and signup attempts per IP, to slow down password guessing.
+  const authLimiter = limiter(15, Number(process.env.RATE_LIMIT_AUTH) || 30);
+  app.use("/api/auth", (req, res, next) => (req.method === "GET" ? next() : authLimiter(req, res, next)));
   app.use("/api/ai", (req, res, next) => (req.method === "GET" ? next() : aiLimiter(req, res, next)));
   app.use("/api/render", (req, res, next) => (req.method === "GET" ? next() : renderLimiter(req, res, next)));
 
@@ -50,13 +56,17 @@ export function createApp() {
       ok: true,
       service: "clipora-server",
       storage: getStorageMode(),
-      voice: voiceProvider() === "fish" ? "Fish Audio" : "Edge TTS",
+      planner: [...plannerProviders(), "Built-in"],
+      images: imageProvider(),
+      voice: "Edge TTS",
     });
   });
 
-  app.use("/api/projects", projectsRouter);
+  app.use("/api/auth", authRouter);
+  app.use("/api/projects", requireAuth, projectsRouter);
+  // /api/ai keeps GET /voices and POST /voice-preview public; the router requires a login for the rest.
   app.use("/api/ai", aiRouter);
-  app.use("/api/render", renderRouter);
+  app.use("/api/render", requireAuth, renderRouter);
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 
   // Production: serve the built React app from the same origin as the API.

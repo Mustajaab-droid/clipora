@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   createProjectApi,
   deleteProjectApi,
@@ -6,187 +6,335 @@ import {
   fetchProjects,
   updateProjectApi,
 } from "./api/projectsApi";
+import { fetchMe } from "./api/authApi";
+import { clearSession, OFFLINE_MESSAGE, readSession, setUnauthorizedHandler, writeSession } from "./api/http";
 import { createDemoProject } from "./data/showcase";
 import { readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
+import { LoginPage } from "./pages/LoginPage";
+import { SignupPage } from "./pages/SignupPage";
 import { CreateProjectPage } from "./pages/CreateProjectPage";
 import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { StylesPage } from "./pages/StylesPage";
 
-function getHashRoute() {
-  return window.location.hash.slice(1) || "/";
+// "#/login?next=%2Fprojects" -> { path: "/login", params }
+function readHash() {
+  const raw = window.location.hash.slice(1) || "/";
+  const [path, query = ""] = raw.split("?");
+  return { path: path || "/", params: new URLSearchParams(query) };
 }
 
+const isProtected = path => path === "/projects" || path === "/create" || path.startsWith("/create/") || path.startsWith("/editor/");
+const time = project => new Date(project?.updatedAt || 0).getTime();
+
 export function App() {
-  const [route, setRoute] = useState(getHashRoute);
+  const [{ path, params }, setLocation] = useState(readHash);
   const [theme, setTheme] = useState(readTheme);
-  const [projects, setProjects] = useState(readProjects);
-  const [syncMode, setSyncMode] = useState("local"); // "mongodb" | "file" | "local"
+  const [session, setSession] = useState(readSession);
+  const user = session?.user || null;
+  const userId = user?.id || "";
+  const [projects, setProjects] = useState(() => readProjects(userId));
+  const [loaded, setLoaded] = useState(false);
+  const [syncMode, setSyncMode] = useState("checking"); // "checking" | "mongodb" | "file" | "local"
   const [storageError, setStorageError] = useState("");
-  const saveTimersRef = useRef({});
+  const [saveStates, setSaveStates] = useState({}); // projectId -> { state: "saving" | "saved" | "error", error }
+  const saversRef = useRef({});
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute("content", theme === "dark" ? "#111317" : "#ffffff");
-    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#131416" : "#faf9f6");
     writeTheme(theme);
   }, [theme]);
 
   useEffect(() => {
     function onHashChange() {
-      setRoute(getHashRoute());
+      setLocation(readHash());
       window.scrollTo({ top: 0, behavior: "instant" });
     }
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // Load projects from the Express backend on mount and merge them with this browser's copy.
-  // The newer copy of each project wins; projects that exist only here are uploaded.
+  // Any 401 from the API (expired or invalid token) logs out and returns to the login page.
   useEffect(() => {
+    setUnauthorizedHandler(message => {
+      setSession(null);
+      const current = readHash().path;
+      if (current !== "/login" && current !== "/signup") {
+        const next = isProtected(current) ? `?next=${encodeURIComponent(current)}` : "";
+        window.location.hash = `/login${next}`;
+      }
+      if (message) setStorageError(message);
+    });
+    return () => setUnauthorizedHandler(() => {});
+  }, []);
+
+  // Confirm the saved session with the server and refresh the user's name and email.
+  useEffect(() => {
+    if (!session?.token) return;
+    fetchMe()
+      .then(({ user: fresh }) => {
+        const next = { token: session.token, user: fresh };
+        writeSession(next);
+        setSession(current => (current?.token === session.token ? next : current));
+      })
+      .catch(() => {}); // 401 is handled globally; offline keeps the cached session.
+  }, [session?.token]);
+
+  // Redirects: protected pages need a login; login and signup are skipped when already logged in.
+  useEffect(() => {
+    if (isProtected(path) && !user) {
+      window.location.replace(`#/login?next=${encodeURIComponent(path)}`);
+    } else if ((path === "/login" || path === "/signup") && user) {
+      const next = params.get("next");
+      window.location.replace("#" + (next && next.startsWith("/") ? next : "/projects"));
+    }
+  }, [path, params, user]);
+
+  const persistLocal = useCallback((nextList) => {
+    setProjects(nextList);
+    try {
+      writeProjects(userId, nextList);
+    } catch {
+      setStorageError("Browser storage is full, so offline copies of your projects may be out of date.");
+    }
+  }, [userId]);
+
+  const updateProjects = useCallback((change) => {
+    const next = change(projectsRef.current);
+    projectsRef.current = next;
+    persistLocal(next);
+  }, [persistLocal]);
+
+  // Load this user's projects from the server and merge them with the browser copy.
+  // The newer copy of each project wins. Local-only projects are uploaded only when they were
+  // created while the server was unreachable (syncPending); others were deleted elsewhere.
+  useEffect(() => {
+    if (!userId) {
+      setProjects([]);
+      setLoaded(true);
+      return undefined;
+    }
     let cancelled = false;
-    async function syncFromBackend() {
+    const localList = readProjects(userId);
+    setProjects(localList);
+    projectsRef.current = localList;
+    setLoaded(false);
+    setSyncMode("checking");
+    (async () => {
       try {
         const [health, remote] = await Promise.all([fetchHealth(), fetchProjects()]);
         if (cancelled) return;
         setSyncMode(health.storage || "file");
-        const localList = readProjects();
-        const remoteById = new Map(remote.map((p) => [p.id, p]));
-        const localById = new Map(localList.map((p) => [p.id, p]));
-        const time = (p) => new Date(p?.updatedAt || 0).getTime();
-        const merged = [...new Set([...remoteById.keys(), ...localById.keys()])]
-          .map((id) => (time(localById.get(id)) > time(remoteById.get(id)) ? localById.get(id) : remoteById.get(id) || localById.get(id)))
-          .sort((a, b) => time(b) - time(a));
-        persistLocal(merged);
-        const failures = await Promise.all(localList.map((p) => {
-          const server = remoteById.get(p.id);
-          if (!server) return createProjectApi(p).then(() => false, () => true);
-          if (time(p) > time(server)) return updateProjectApi(p).then(() => false, () => true);
-          return false;
-        }));
-        if (!cancelled && failures.some(Boolean)) {
-          setStorageError("Some projects could not be synced to the server. They are still saved in this browser.");
+        const remoteById = new Map(remote.map(p => [p.id, p]));
+        const merged = [];
+        const uploads = [];
+        for (const local of localList) {
+          const server = remoteById.get(local.id);
+          if (!server) {
+            if (local.syncPending) {
+              merged.push(local);
+              uploads.push(createProjectApi(local));
+            }
+          } else if (time(local) > time(server)) {
+            merged.push(local);
+            uploads.push(updateProjectApi(local));
+          }
         }
-      } catch {
-        if (!cancelled) setSyncMode("local");
+        const localIds = new Set(merged.map(p => p.id));
+        for (const server of remote) if (!localIds.has(server.id)) merged.push(server);
+        merged.sort((a, b) => time(b) - time(a));
+        persistLocal(merged);
+        projectsRef.current = merged;
+        const results = await Promise.allSettled(uploads);
+        if (cancelled) return;
+        if (results.some(result => result.status === "rejected")) {
+          setStorageError("Some projects could not be synced to the server. They are still saved in this browser.");
+        } else if (uploads.length) {
+          updateProjects(list => list.map(({ syncPending: _pending, ...project }) => project));
+        }
+      } catch (error) {
+        if (cancelled || error.status === 401) return;
+        setSyncMode("local");
+        setStorageError(error.offline ? OFFLINE_MESSAGE : `Could not load projects: ${error.message}`);
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
-    }
-    syncFromBackend();
+    })();
     return () => {
       cancelled = true;
     };
+  }, [userId, persistLocal, updateProjects]);
+
+  // ---- Saving: one debounced, ordered PUT queue per project, with a visible state ----
+  const setSaveState = useCallback((id, state, error = "") => {
+    setSaveStates(current => ({ ...current, [id]: { state, error } }));
   }, []);
 
-  function reportSyncError(error) {
-    setStorageError(`Not synced to the server: ${error.message}. Changes are saved in this browser.`);
-  }
+  const saverFor = useCallback(id => {
+    saversRef.current[id] ||= { timer: null, chain: Promise.resolve(), latest: null, version: 0, savedVersion: 0 };
+    return saversRef.current[id];
+  }, []);
 
-  function persistLocal(nextList) {
-    try {
-      setProjects(writeProjects(nextList));
-      setStorageError("");
-      return true;
-    } catch {
-      setStorageError("Browser storage is full or unavailable. Changes may not persist.");
-      return false;
-    }
-  }
+  const pushLatest = useCallback(id => {
+    const saver = saverFor(id);
+    saver.chain = saver.chain.catch(() => {}).then(async () => {
+      if (!saver.latest || saver.savedVersion >= saver.version) return;
+      const { version, latest } = saver;
+      setSaveState(id, "saving");
+      try {
+        const { syncPending: _pending, ...project } = latest;
+        await updateProjectApi(project);
+        saver.savedVersion = Math.max(saver.savedVersion, version);
+        if (saver.savedVersion >= saver.version) setSaveState(id, "saved");
+        if (latest.syncPending) updateProjects(list => list.map(p => (p.id === id ? { ...p, syncPending: false } : p)));
+      } catch (error) {
+        setSaveState(id, "error", error.message);
+        throw error;
+      }
+    });
+    return saver.chain;
+  }, [saverFor, setSaveState, updateProjects]);
+
+  const queueSave = useCallback((project, delay = 450) => {
+    const saver = saverFor(project.id);
+    saver.latest = project;
+    saver.version += 1;
+    setSaveState(project.id, "saving");
+    clearTimeout(saver.timer);
+    saver.timer = setTimeout(() => {
+      saver.timer = null;
+      pushLatest(project.id).catch(() => {});
+    }, delay);
+  }, [pushLatest, saverFor, setSaveState]);
+
+  // Saves immediately and waits, so server jobs (media, render) see the latest edits.
+  const saveNow = useCallback(async project => {
+    const saver = saverFor(project.id);
+    saver.latest = project;
+    saver.version += 1;
+    clearTimeout(saver.timer);
+    saver.timer = null;
+    await pushLatest(project.id);
+  }, [pushLatest, saverFor]);
+
+  const retrySave = useCallback(id => {
+    pushLatest(id).catch(() => {});
+  }, [pushLatest]);
 
   function handleSaveProject(project) {
-    const exists = projects.some((p) => p.id === project.id);
-    const next = exists
-      ? projects.map((p) => (p.id === project.id ? project : p))
-      : [project, ...projects];
-
-    const ok = persistLocal(next);
-    if (!ok) return false;
-
-    if (syncMode !== "local") {
-      if (!exists) {
-        createProjectApi(project).catch(reportSyncError);
-      } else {
-        clearTimeout(saveTimersRef.current[project.id]);
-        saveTimersRef.current[project.id] = setTimeout(() => {
-          delete saveTimersRef.current[project.id];
-          updateProjectApi(project).catch(reportSyncError);
-        }, 250);
-      }
-    }
+    const exists = projectsRef.current.some(p => p.id === project.id);
+    const saved = exists ? project : { ...project, syncPending: true };
+    updateProjects(list => (exists ? list.map(p => (p.id === project.id ? saved : p)) : [saved, ...list]));
+    queueSave(saved, exists ? 450 : 0);
     return true;
   }
 
-  function handleDeleteProject(id) {
-    persistLocal(projects.filter((p) => p.id !== id));
-    if (syncMode !== "local") {
-      clearTimeout(saveTimersRef.current[id]);
-      deleteProjectApi(id).catch(reportSyncError);
+  async function handleDeleteProject(id) {
+    const removed = projectsRef.current.find(p => p.id === id);
+    clearTimeout(saversRef.current[id]?.timer);
+    delete saversRef.current[id];
+    updateProjects(list => list.filter(p => p.id !== id));
+    try {
+      await deleteProjectApi(id);
+    } catch (error) {
+      if (error.status === 404 || !removed) return;
+      updateProjects(list => [removed, ...list].sort((a, b) => time(b) - time(a)));
+      setStorageError(`Could not delete “${removed.title}”: ${error.message}`);
     }
   }
 
-  function handleDuplicateProject(id) {
-    const source = projects.find((p) => p.id === id);
+  async function handleDuplicateProject(id) {
+    const source = projectsRef.current.find(p => p.id === id);
     if (!source) return;
     const copy = {
       ...source,
       id: crypto.randomUUID(),
       recording: null,
-      title: `${source.title} (Copy)`,
+      status: "draft",
+      renderedAt: "",
+      title: `${source.title} (copy)`.slice(0, 80),
       updatedAt: new Date().toISOString(),
-      scenes: source.scenes.map((s) => ({
+      scenes: source.scenes.map(s => ({
         ...s,
         id: crypto.randomUUID(),
         ...(source.recording?.id ? { audioUrl: "", audioStart: null, audioDuration: null } : {}),
         character: { ...s.character },
       })),
     };
-    persistLocal([copy, ...projects]);
-    if (syncMode !== "local") {
+    updateProjects(list => [{ ...copy, syncPending: true }, ...list]);
+    try {
       // The server copies the original's media into the new project; keep its returned URLs.
-      createProjectApi(copy)
-        .then((saved) => setProjects((current) => writeProjects(current.map((p) => (p.id === saved.id ? saved : p)))))
-        .catch(reportSyncError);
+      const saved = await createProjectApi(copy);
+      updateProjects(list => list.map(p => (p.id === saved.id ? saved : p)));
+    } catch (error) {
+      setStorageError(`The copy is saved in this browser only: ${error.message}`);
     }
   }
 
   function handleLoadDemo() {
-    const demo = createDemoProject();
-    persistLocal([demo, ...projects]);
-    if (syncMode !== "local") {
-      createProjectApi(demo).catch(reportSyncError);
-    }
+    handleSaveProject(createDemoProject());
   }
 
-  const editorMatch = route.match(/^\/editor\/([^/]+)$/);
-  const activeProject = editorMatch && projects.find((p) => p.id === editorMatch[1]);
+  function handleAuthenticated(next) {
+    writeSession(next);
+    setStorageError("");
+    setSession(next);
+  }
+
+  function handleLogout() {
+    Object.values(saversRef.current).forEach(saver => clearTimeout(saver.timer));
+    saversRef.current = {};
+    clearSession();
+    // Move to the landing page in the same render, so the protected-route redirect
+    // does not send a deliberate logout to the login page.
+    setLocation({ path: "/", params: new URLSearchParams() });
+    setSession(null);
+    setSaveStates({});
+    window.location.hash = "/";
+  }
+
+  const editorId = path.match(/^\/editor\/([^/]+)$/)?.[1];
+  const activeProject = editorId && projects.find(p => p.id === editorId);
+  const recutId = path.match(/^\/create\/([^/]+)$/)?.[1];
+  const recutProject = recutId && projects.find(item => item.id === recutId);
+  const isEditor = Boolean(editorId);
+  const isAuthPage = path === "/login" || path === "/signup";
 
   let content;
-  if (route === "/") {
-    content = <LandingPage />;
-  } else if (route === "/styles") {
+  if (isProtected(path) && !user) {
+    content = <main className="page-loading" aria-busy="true" />;
+  } else if (path === "/") {
+    content = <LandingPage loggedIn={Boolean(user)} />;
+  } else if (path === "/styles") {
     content = <StylesPage />;
-  } else if (route === "/projects") {
+  } else if (isAuthPage) {
+    const Page = path === "/signup" ? SignupPage : LoginPage;
+    content = <Page next={params.get("next") || ""} onAuthenticated={handleAuthenticated} />;
+  } else if (path === "/projects") {
     content = (
       <ProjectsPage
         projects={projects}
+        loaded={loaded}
         syncMode={syncMode}
         onDelete={handleDeleteProject}
         onDuplicate={handleDuplicateProject}
         onLoadDemo={handleLoadDemo}
       />
     );
-  } else if (route === "/create") {
+  } else if (path === "/create" || recutProject) {
     content = (
       <CreateProjectPage
-        recentOpenings={projects.filter((p) => !p.sourceScript).slice(0, 5).map((p) => p.scenes[0]?.narration).filter(Boolean)}
-        onCreate={(project) => {
-          if (handleSaveProject(project)) {
-            window.location.hash = `/editor/${project.id}`;
-          }
+        key={path}
+        seed={recutProject || undefined}
+        recentOpenings={projects.slice(0, 5).map(p => p.scenes[0]?.narration).filter(Boolean)}
+        onCreate={project => {
+          if (handleSaveProject(project)) window.location.hash = `/editor/${project.id}`;
         }}
       />
     );
@@ -195,37 +343,52 @@ export function App() {
       <EditorPage
         key={activeProject.id}
         project={activeProject}
+        theme={theme}
+        onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
+        saveState={saveStates[activeProject.id]?.state || "saved"}
+        saveError={saveStates[activeProject.id]?.error || ""}
+        onRetrySave={() => retrySave(activeProject.id)}
         onSave={handleSaveProject}
+        onSaveNow={saveNow}
       />
+    );
+  } else if ((editorId || recutId) && !loaded) {
+    content = (
+      <main className="page-loading" aria-busy="true">
+        <p>Loading project…</p>
+      </main>
     );
   } else {
     content = (
       <main className="container page-wrap empty-state">
-        <h1>{editorMatch ? "Project not found" : "Page not found"}</h1>
-        <p>The requested project or page does not exist in this browser.</p>
-        <a href="#/projects" className="btn-primary">
-          Back to projects
-        </a>
+        <h1>{editorId || recutId ? "Project not found" : "Page not found"}</h1>
+        <p>{editorId || recutId ? "This project does not exist in your account." : "The page you asked for does not exist."}</p>
+        <a href="#/projects" className="btn-primary">Back to projects</a>
       </main>
     );
   }
 
   return (
-    <div className={`app-shell ${activeProject ? "is-editor" : ""}`}>
-      <Navbar
-        route={route}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-      />
-      {storageError && (
+    <div className={`app-shell ${isEditor && activeProject ? "is-editor" : ""}`}>
+      {!isEditor && (
+        <Navbar
+          route={path}
+          theme={theme}
+          user={user}
+          onLogout={handleLogout}
+          onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
+        />
+      )}
+      {storageError && !isEditor && (
         <div className="container">
           <div className="storage-alert" role="alert">
-            {storageError}
+            <span>{storageError}</span>
+            <button type="button" aria-label="Dismiss" onClick={() => setStorageError("")}>×</button>
           </div>
         </div>
       )}
       {content}
-      {!activeProject && <Footer />}
+      {!isEditor && !isAuthPage && <Footer />}
     </div>
   );
 }

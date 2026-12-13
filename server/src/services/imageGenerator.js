@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { ffmpegPath } from "./ffmpegBinary.js";
 import crypto from "node:crypto";
 import { buildImagePrompt } from "./scriptPlanner.js";
@@ -8,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ASSETS_DIR = path.resolve(__dirname, "../../public/assets");
+const exec = promisify(execFile);
 
 function imageExtension(buffer) {
   const signature = buffer.subarray(0, 12);
@@ -42,20 +44,21 @@ export async function storeUploadedSceneImage(projectId, sceneId, buffer, aspect
 // Override with CLOUDFLARE_IMAGE_MODEL (for example @cf/leonardo/lucid-origin).
 const CLOUDFLARE_MODEL = () => process.env.CLOUDFLARE_IMAGE_MODEL?.trim() || "@cf/black-forest-labs/flux-2-klein-4b";
 
-async function fetchFromCloudflare(prompt, accountId, token, width, height) {
-  const model = CLOUDFLARE_MODEL();
+async function fetchFromCloudflare(prompt, accountId, token, width, height, reference) {
+  const model = reference ? "@cf/black-forest-labs/flux-2-klein-4b" : CLOUDFLARE_MODEL();
   const url = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + model;
   let body;
   const headers = { Authorization: "Bearer " + token };
   if (model.includes("/flux-2-")) {
     // FLUX.2 models on Workers AI take multipart form data.
     body = new FormData();
-    body.append("prompt", prompt.slice(0, 2048));
+    if (reference) body.append("input_image_0", new Blob([reference], { type: "image/png" }), "character-reference.png");
+    body.append("prompt", prompt);
     body.append("width", String(width));
     body.append("height", String(height));
   } else {
     headers["Content-Type"] = "application/json";
-    body = JSON.stringify({ prompt: prompt.slice(0, 2048), width, height, ...(model.includes("flux-1-schnell") ? { steps: 4 } : {}) });
+    body = JSON.stringify({ prompt: prompt, width, height, ...(model.includes("flux-1-schnell") ? { steps: 4 } : {}) });
   }
   const response = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(60000) });
   const data = await response.json().catch(() => null);
@@ -104,6 +107,14 @@ export async function saveFramedImage(buffer, output, width, height) {
   }
 }
 
+// Which free image provider generateSceneImage will use, for /api/health.
+export function imageProvider() {
+  if (process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && process.env.CLOUDFLARE_API_TOKEN?.trim()) return "Cloudflare Workers AI";
+  if (process.env.POLLINATIONS_API_KEY?.trim()) return "Pollinations";
+  if (process.env.HF_TOKEN?.trim()) return "Hugging Face";
+  return "Not configured";
+}
+
 export function frameSize(aspectRatio) {
   return aspectRatio === "16:9" ? { width: 1280, height: 720 } : { width: 720, height: 1280 };
 }
@@ -134,7 +145,6 @@ async function fetchFromHuggingFace(prompt, hfToken, width, height) {
 const POLLINATIONS_PROMPT_LIMIT = 1500;
 
 async function fetchFromPollinations(prompt, key, width, height) {
-  prompt = prompt.slice(0, POLLINATIONS_PROMPT_LIMIT);
   const params = new URLSearchParams({ model: "flux", width, height, seed: String(crypto.randomInt(1000000)) });
   const res = await fetch("https://gen.pollinations.ai/image/" + encodeURIComponent(prompt) + "?" + params, {
     headers: { Authorization: "Bearer " + key },
@@ -144,11 +154,28 @@ async function fetchFromPollinations(prompt, key, width, height) {
   return Buffer.from(await res.arrayBuffer());
 }
 
+async function loadReference(projectId, url) {
+  if (!url?.startsWith("/assets/" + projectId + "/")) throw new Error("The selected reference image is unavailable.");
+  const dir = path.resolve(PUBLIC_ASSETS_DIR, projectId);
+  const input = path.resolve(PUBLIC_ASSETS_DIR, url.split("?")[0].slice("/assets/".length));
+  if (!input.startsWith(dir + path.sep)) throw new Error("Invalid reference image.");
+  try {
+    const { stdout } = await exec(ffmpegPath || "ffmpeg", [
+      "-v", "error", "-i", input, "-frames:v", "1", "-vf",
+      "scale=480:480:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "png", "-",
+    ], { encoding: "buffer", maxBuffer: 2_000_000, timeout: 15000, windowsHide: true });
+    return stdout;
+  } catch (error) {
+    throw new Error("Could not read the reference image. Select another scene as the reference.", { cause: error });
+  }
+}
+
 export async function generateSceneImage({
   projectId,
   scene,
   style = "stickman-animation",
   aspectRatio = "9:16",
+  referenceUrl,
 }) {
   if (![projectId, scene.id].every(id => typeof id === "string" && /^[a-zA-Z0-9_-]+$/.test(id))) throw new Error("Invalid asset identifier");
   const dir = path.join(PUBLIC_ASSETS_DIR, projectId);
@@ -163,29 +190,32 @@ export async function generateSceneImage({
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (accountId || token) {
     if (!accountId || !token) throw new Error("Set both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in server/.env.");
-    const camera = scene.visual?.camera?.slice(0, 140) || "eye-level shot with a clear focal point";
+    const camera = scene.visual?.camera || "eye-level shot with a clear focal point";
     const cloudflareScene = {
       ...scene,
-      imagePrompt: (scene.imagePrompt || scene.narration || scene.title || "").slice(0, 490),
-      imageInstructions: scene.imageInstructions?.slice(0, 260),
       visual: {
         camera: camera + (isLandscape
-          ? ". Wide landscape composition; keep heads and key props fully inside the frame."
-          : ". Tall portrait composition; keep heads and key props fully inside the frame."),
-        palette: scene.visual?.palette?.slice(0, 120),
-        characters: scene.visual?.characters?.slice(0, 420),
+          ? ", native 16:9 widescreen composition, keep heads and key props fully inside the frame"
+          : ", native 9:16 portrait composition, keep heads and key props fully inside the frame"),
+        palette: scene.visual?.palette,
+        characters: scene.visual?.characters,
       },
     };
-    buffer = await fetchFromCloudflare(buildImagePrompt(cloudflareScene, style, aspectRatio), accountId, token, width, height);
+    const reference = style === "stickman-animation" && referenceUrl ? await loadReference(projectId, referenceUrl) : null;
+    const referenceDirection = reference ? "Image 0 is a style and character reference. When this shot calls for the recurring character, match their head shape, hair, line weight and outfit colors. Draw the new action and background exactly as described. If the shot is a prop insert, use only the reference drawing style.\n" : "";
+    const prompt = referenceDirection + buildImagePrompt(cloudflareScene, style, aspectRatio, 2048 - referenceDirection.length);
+    buffer = await fetchFromCloudflare(prompt, accountId, token, width, height, reference);
     provider = "cloudflare";
   } else {
     const fullPrompt = buildImagePrompt(scene, style, aspectRatio);
     const hfToken = process.env.HF_TOKEN?.trim();
     const pollinationsKey = process.env.POLLINATIONS_API_KEY?.trim();
-    if (!hfToken && !pollinationsKey) throw new Error("Configure Cloudflare Workers AI, Pollinations or Hugging Face in server/.env.");
+    if (!hfToken && !pollinationsKey) {
+      throw new Error("No image provider is set up. Add the free CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (or HF_TOKEN) to server/.env, or upload an image for this scene.");
+    }
     if (pollinationsKey) {
       try {
-        buffer = await fetchFromPollinations(fullPrompt, pollinationsKey, width, height);
+        buffer = await fetchFromPollinations(buildImagePrompt(scene, style, aspectRatio, POLLINATIONS_PROMPT_LIMIT), pollinationsKey, width, height);
         provider = "pollinations";
       } catch (error) {
         if (!hfToken) throw error;
@@ -209,13 +239,15 @@ export async function generateProjectImages({
   style,
   aspectRatio = "9:16",
   force = false,
+  referenceSceneId,
   onProgress = () => {},
 }) {
   const updated = [...scenes];
   let lastError = "";
+  const reference = scenes.find(scene => scene.id === referenceSceneId && scene.imageUrl);
   const todo = scenes
     .map((scene, index) => ({ scene, index }))
-    .filter(({ scene }) => !(scene.imageUrl && (!force || scene.imageSource === "upload")));
+    .filter(({ scene }) => !(scene.imageUrl && (!force || scene.imageSource === "upload" || scene.id === reference?.id)));
   let done = 0;
   onProgress(0, todo.length);
 
@@ -224,7 +256,7 @@ export async function generateProjectImages({
     while (next < todo.length) {
       const { scene, index } = todo[next++];
       try {
-        const imageUrl = await generateSceneImage({ projectId, scene, style, aspectRatio });
+        const imageUrl = await generateSceneImage({ projectId, scene, style, aspectRatio, referenceUrl: reference?.imageUrl });
         updated[index] = { ...scene, imageUrl, imageError: "", imageSource: "generated" };
       } catch (err) {
         lastError = err.message;

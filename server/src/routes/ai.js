@@ -1,9 +1,10 @@
 import { raw, Router } from "express";
+import { requireAuth } from "../middleware/auth.js";
 import { findProject, modifyProject } from "../storage/projectRepository.js";
 import { deleteAssetUrl } from "../storage/projectFiles.js";
-import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, planScenesFromTopic } from "../services/scriptPlanner.js";
+import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, planScenesFromTopic, writeScript, expandScenePrompt } from "../services/scriptPlanner.js";
 import { generateProjectImages, generateSceneImage, storeUploadedSceneImage } from "../services/imageGenerator.js";
-import { generateProjectVoiceovers } from "../services/voiceoverGenerator.js";
+import { generateProjectVoiceovers, generateVoicePreview, VOICE_PRESETS, DEFAULT_VOICE } from "../services/voiceoverGenerator.js";
 import crypto from "node:crypto";
 import { getJob, isRunning, jobState, startJob } from "../services/jobs.js";
 import {
@@ -12,7 +13,13 @@ import {
 
 const router = Router();
 export const MAX_SCRIPT_CHARS = 10000;
-const MEDIA_FIELDS = ["imageUrl", "imageSource", "imageError", "audioUrl", "audioDuration", "duration", "voiceError", "voiceSource"];
+// Plan jobs are keyed by user, so one user cannot read another user's script by guessing a job id.
+const planKey = (req, jobId) => "plan:" + req.user.id + ":" + jobId;
+const projectJobState = async (req, prefix) => {
+  const project = await findProject(req.user.id, req.params.projectId);
+  return project ? jobState(getJob(prefix + project.id)) : { status: "idle" };
+};
+const MEDIA_FIELDS = ["imageUrl", "imageSource", "imageError", "audioUrl", "audioDuration", "duration", "voiceError", "voiceSource", "voiceId"];
 
 // Copies only generated media fields onto the latest stored scenes, so edits saved
 // while generation was running are kept.
@@ -57,11 +64,30 @@ async function saveSceneImage(projectId, sceneId, imageUrl, imageSource) {
   return true;
 }
 
+// Public: GET /api/ai/voices — narrator voices (used on the create page before media exists)
+router.get("/voices", (_req, res) => {
+  res.json({ voices: VOICE_PRESETS, defaultVoice: DEFAULT_VOICE });
+});
+
+// Public: POST /api/ai/voice-preview — cached sample clip for a voice
+router.post("/voice-preview", async (req, res, next) => {
+  try {
+    const { voice } = req.body || {};
+    const result = await generateVoicePreview(voice);
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Everything below needs a logged-in user and only touches that user's projects.
+router.use(requireAuth);
+
 // POST /api/ai/plan — Topic or script + style + ratio + target duration -> scenes.
 // Planning a long video takes several AI calls, so it runs as a job: poll GET /api/ai/plan/:jobId.
 router.post("/plan", async (req, res, next) => {
   try {
-    const { topic, script, style, aspectRatio, recentOpenings, targetSeconds } = req.body || {};
+    const { topic, script, style, aspectRatio, recentOpenings, targetSeconds, scriptOnly, previousScript } = req.body || {};
     if ((!topic || typeof topic !== "string" || !topic.trim()) && (!script || typeof script !== "string" || !script.trim())) {
       return res.status(400).json({ error: "Topic or script is required" });
     }
@@ -73,8 +99,11 @@ router.post("/plan", async (req, res, next) => {
     if (!Number.isFinite(seconds) || seconds < MIN_TARGET_SECONDS || seconds > MAX_TARGET_SECONDS) {
       return res.status(400).json({ error: `Video length must be between ${MIN_TARGET_SECONDS} seconds and ${MAX_TARGET_SECONDS / 60} minutes` });
     }
+    if (scriptOnly && (typeof topic !== "string" || !topic.trim())) return res.status(400).json({ error: "Topic is required to write a script." });
     const jobId = crypto.randomUUID();
-    startJob("plan:" + jobId, setProgress => planScenesFromTopic({
+    startJob(planKey(req, jobId), setProgress => scriptOnly
+      ? writeScript({ topic, style, targetSeconds: seconds, recentOpenings, previousScript: typeof previousScript === "string" ? previousScript.slice(0, MAX_SCRIPT_CHARS) : "" })
+      : planScenesFromTopic({
       topic, script: script?.trim(), style, aspectRatio, recentOpenings, targetSeconds: seconds, onProgress: setProgress,
     }));
     return res.status(202).json({ jobId });
@@ -83,7 +112,28 @@ router.post("/plan", async (req, res, next) => {
   }
 });
 
-router.get("/plan/:jobId", (req, res) => res.json(jobState(getJob("plan:" + req.params.jobId))));
+router.post("/expand-image-prompt", async (req, res, next) => {
+  try {
+    const { scene, style, aspectRatio } = req.body || {};
+    if (!scene || typeof scene !== "object" || Array.isArray(scene)) {
+      return res.status(400).json({ error: "Select a scene first." });
+    }
+    const visual = scene.visual || {};
+    const clean = (value, max) => typeof value === "string" ? value.slice(0, max) : "";
+    const result = await expandScenePrompt({
+      imagePrompt: clean(scene.imagePrompt, 1200),
+      imageInstructions: clean(scene.imageInstructions, 600),
+      narration: clean(scene.narration, 1500),
+      title: clean(scene.title, 80),
+      visual: { camera: clean(visual.camera, 600), palette: clean(visual.palette, 600), characters: clean(visual.characters, 2000) },
+    }, style, aspectRatio);
+    return res.json(result);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/plan/:jobId", (req, res) => res.json(jobState(getJob(planKey(req, req.params.jobId)))));
 
 // POST /api/ai/generate-assets/:projectId — scene images + Edge-TTS voiceovers, as a job.
 // Poll GET /api/ai/generate-assets/:projectId/status.
@@ -91,7 +141,7 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
   try {
     const { projectId } = req.params;
     const { force = false } = req.body || {};
-    const project = await findProject(projectId);
+    const project = await findProject(req.user.id, projectId);
     if (!project) {
       return res.status(404).json({ error: "Project not found" });
     }
@@ -108,18 +158,18 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
       // Images and voiceovers are independent, so they are generated at the same time.
       const [imageResult, voiceScenes] = await Promise.all([
         generateProjectImages({
-          projectId, scenes, style: project.style, aspectRatio: project.aspectRatio || "9:16", force,
+          projectId, scenes, style: project.style, aspectRatio: project.aspectRatio || "9:16", force, referenceSceneId: project.referenceSceneId,
           onProgress: (done, total) => { imageProgress = { done, total }; report(imageProgress, voiceProgress); },
         }),
         project.recording?.id ? Promise.resolve(scenes) : generateProjectVoiceovers({
-          projectId, scenes, force,
+          projectId, scenes, voice: project.voice || DEFAULT_VOICE, force,
           onProgress: (done, total) => { voiceProgress = { done, total }; report(imageProgress, voiceProgress); },
         }),
       ]);
       const voiceById = new Map(voiceScenes.map(scene => [scene.id, scene]));
       const generated = imageResult.scenes.map(scene => {
         const voice = voiceById.get(scene.id) || {};
-        return { ...scene, audioUrl: voice.audioUrl, audioDuration: voice.audioDuration, duration: voice.duration ?? scene.duration, voiceError: voice.voiceError, voiceSource: voice.voiceSource };
+        return { ...scene, audioUrl: voice.audioUrl, audioDuration: voice.audioDuration, duration: voice.duration ?? scene.duration, voiceError: voice.voiceError, voiceSource: voice.voiceSource, voiceId: voice.voiceId };
       });
 
       let replacedImages = [];
@@ -149,7 +199,13 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
   }
 });
 
-router.get("/generate-assets/:projectId/status", (req, res) => res.json(jobState(getJob("assets:" + req.params.projectId))));
+router.get("/generate-assets/:projectId/status", async (req, res, next) => {
+  try {
+    return res.json(await projectJobState(req, "assets:"));
+  } catch (error) {
+    return next(error);
+  }
+});
 
 // POST /api/ai/regenerate-image — Regenerate a single scene background image
 router.post("/regenerate-image", async (req, res, next) => {
@@ -158,10 +214,11 @@ router.post("/regenerate-image", async (req, res, next) => {
     if (!projectId || !scene?.id) {
       return res.status(400).json({ error: "projectId and scene are required" });
     }
-    const project = await findProject(projectId);
+    const project = await findProject(req.user.id, projectId);
     const savedScene = project?.scenes.find(item => item.id === scene.id);
     if (!savedScene) return res.status(404).json({ error: "Scene not found" });
-    const imageUrl = await generateSceneImage({ projectId, scene: savedScene, style: project.style, aspectRatio: project.aspectRatio });
+    const reference = project.scenes.find(item => item.id === project.referenceSceneId);
+    const imageUrl = await generateSceneImage({ projectId, scene: savedScene, style: project.style, aspectRatio: project.aspectRatio, referenceUrl: reference?.id === savedScene.id ? undefined : reference?.imageUrl });
     if (!(await saveSceneImage(projectId, scene.id, imageUrl, "generated"))) {
       return res.status(404).json({ error: "Scene no longer exists" });
     }
@@ -174,7 +231,7 @@ router.post("/regenerate-image", async (req, res, next) => {
 router.put("/scene-image/:projectId/:sceneId", raw({ type: "application/octet-stream", limit: "12mb" }), async (req, res, next) => {
   try {
     const { projectId, sceneId } = req.params;
-    const project = await findProject(projectId);
+    const project = await findProject(req.user.id, projectId);
     if (!project?.scenes.some(scene => scene.id === sceneId)) {
       return res.status(404).json({ error: "Scene not found" });
     }
@@ -202,7 +259,7 @@ router.put("/scene-image/:projectId/:sceneId", raw({ type: "application/octet-st
 router.post("/recording/:projectId", raw({ type: "application/octet-stream", limit: "60mb" }), async (req, res, next) => {
   try {
     const projectId = req.params.projectId;
-    const project = await findProject(projectId);
+    const project = await findProject(req.user.id, projectId);
     if (!project) return res.status(404).json({ error: "Project not found" });
     if (!project.scenes?.length || !Buffer.isBuffer(req.body) || !req.body.length) {
       return res.status(400).json({ error: "Choose an audio file for a project with at least one scene." });
@@ -238,11 +295,17 @@ router.post("/recording/:projectId", raw({ type: "application/octet-stream", lim
   }
 });
 
-router.get("/recording/:projectId/status", (req, res) => res.json(jobState(getJob("recording:" + req.params.projectId))));
+router.get("/recording/:projectId/status", async (req, res, next) => {
+  try {
+    return res.json(await projectJobState(req, "recording:"));
+  } catch (error) {
+    return next(error);
+  }
+});
 
 router.get("/recording/:projectId", async (req, res, next) => {
   try {
-    const project = await findProject(req.params.projectId);
+    const project = await findProject(req.user.id, req.params.projectId);
     if (!project?.recording?.id) return res.status(404).json({ error: "Recording not found" });
     res.set("Cache-Control", "no-store");
     return res.sendFile(recordingPath(project.id, project.recording.id), error => {
@@ -255,7 +318,7 @@ router.get("/recording/:projectId", async (req, res, next) => {
 
 router.put("/recording/:projectId/timing", async (req, res, next) => {
   try {
-    const project = await findProject(req.params.projectId);
+    const project = await findProject(req.user.id, req.params.projectId);
     if (!project?.recording?.id) return res.status(404).json({ error: "Upload a recording first." });
     if (isRunning("recording:" + project.id)) return res.status(409).json({ error: "The recording is still being processed." });
     const scenes = await cutRecording(project, req.body?.starts);

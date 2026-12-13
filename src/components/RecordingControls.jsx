@@ -1,19 +1,37 @@
-import React, { useState } from "react";
-import { saveRecordingTimingApi, uploadRecordingApi } from "../api/aiApi";
-import { updateProjectApi } from "../api/projectsApi";
+import React, { useEffect, useState } from "react";
+import { fetchRecordingUrl, saveRecordingTimingApi, uploadRecordingApi } from "../api/aiApi";
 import { formatClock } from "../data/format";
 import { IconMic, IconUpload } from "./Icons";
 
 const MAX_UPLOAD_MB = 60;
 
 // Voiceover panel: AI voice by default, or the user's own recording with scene timestamps.
-export function RecordingControls({ project, busy, setBusy, onSave }) {
+export function RecordingControls({ project, busy, setBusy, onSave, onSaveNow }) {
   const [status, setStatus] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
   const [working, setWorking] = useState(false);
   const recording = project.recording;
   const [starts, setStarts] = useState(() => project.scenes.map((scene, index) =>
     index === 0 ? "0" : Number.isFinite(scene.audioStart) ? String(scene.audioStart) : ""));
   const [showCuts, setShowCuts] = useState(() => Boolean(recording?.id && project.scenes.some(scene => !scene.audioUrl)));
+
+  // The recording route needs the login token, so play it from a blob URL.
+  useEffect(() => {
+    if (!recording?.id) return undefined;
+    let url = "";
+    let cancelled = false;
+    fetchRecordingUrl(project.id)
+      .then(next => {
+        if (cancelled) URL.revokeObjectURL(next);
+        else setAudioUrl((url = next));
+      })
+      .catch(error => !cancelled && setStatus("Could not load the recording: " + error.message));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+      setAudioUrl("");
+    };
+  }, [project.id, recording?.id]);
 
   async function upload(event) {
     const file = event.target.files?.[0];
@@ -27,7 +45,7 @@ export function RecordingControls({ project, busy, setBusy, onSave }) {
     setWorking(true);
     setStatus("Uploading and matching your recording to the script. Long recordings can take a few minutes.");
     try {
-      await updateProjectApi(project);
+      await onSaveNow(project);
       const result = await uploadRecordingApi(project.id, file);
       setStarts(result.project.scenes.map((scene, index) =>
         index === 0 ? "0" : Number.isFinite(scene.audioStart) ? String(scene.audioStart) : ""));
@@ -50,7 +68,7 @@ export function RecordingControls({ project, busy, setBusy, onSave }) {
     setBusy(true);
     setWorking(true);
     try {
-      await updateProjectApi(project);
+      await onSaveNow(project);
       const result = await saveRecordingTimingApi(project.id, starts.map(Number));
       setStatus("Timestamps applied.");
       onSave(result.project);
@@ -86,7 +104,7 @@ export function RecordingControls({ project, busy, setBusy, onSave }) {
 
       {recording?.id && (
         <div className="voice-panel-body">
-          <audio key={recording.id} controls preload="metadata" src={"/api/ai/recording/" + encodeURIComponent(project.id)} />
+          {audioUrl ? <audio key={recording.id} controls preload="metadata" src={audioUrl} /> : <p className="field-hint">Loading recording…</p>}
           <button type="button" className="link-button" onClick={() => setShowCuts(value => !value)}>
             {showCuts ? "Hide scene timestamps" : "Edit scene timestamps"}
           </button>

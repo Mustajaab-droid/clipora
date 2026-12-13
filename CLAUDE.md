@@ -7,30 +7,38 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 16 tests), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 33 tests), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo). CI: `.github/workflows/ci.yml`
 
 ## Pipeline
-1. Plan (`server/src/services/scriptPlanner.js`): providers Groq → Colab Qwen → Gemini.
-   Topic mode has a video length (1/5/10 min or custom 15 s–10 min, 2.5 words/sec).
-   ≤90 s: one call. Longer: write script first, then storyboard in batches of 12 with fixed palette/characters.
+1. Plan (`server/src/services/scriptPlanner.js`): Groq → Gemini 2.5 Flash → built-in local planner
+   (deterministic, no network; used on missing keys, 429/503, timeouts or bad JSON). $0 only: no paid APIs, no Colab.
+   Script first, then beats of 8–13 words (3–4 s), storyboarded in batches of 8 with a locked palette and cast.
+   Camera motion alternates push/pull (`assembleMotion`); optional `moment` card per scene (headline/stat/quote).
    Pasted script ≤10,000 chars sets the length.
 2. Images (`imageGenerator.js`): Cloudflare `@cf/black-forest-labs/flux-2-klein-4b` (multipart, width/height)
    at 1280×720 (16:9) or 720×1280 (9:16). Any mismatched image/upload is fitted on a blurred fill, never cropped.
    Fallbacks: Pollinations, then Hugging Face.
-3. Voice (`voiceoverGenerator.js`): Fish Audio if FISH_AUDIO_API_KEY set (model s3-pro-free, optional FISH_AUDIO_VOICE_ID),
-   else Edge TTS. Leading/trailing silence trimmed (0.25 s pause). `voiceSource` per scene; clips from the other
-   provider are regenerated. Own recording: upload ≤11 min/60 MB, Faster Whisper aligns scene starts.
-4. Render (`videoRenderer.js`): per-scene segments with exact frame counts, concat; recording mode uses master audio.
+3. Voice (`voiceoverGenerator.js`): Edge TTS with the project's locked voice (male/female presets + preview).
+   Silence trimmed (0.25 s pause); beats ≤13 words are tightened to ~4.4 s (atempo ≤1.25). Scenes made with another
+   voice are re-recorded. (Fish Audio code remains only for projects without a preset voice.)
+   Own recording: upload ≤11 min/60 MB, Faster Whisper aligns scene starts.
+4. Render (`videoRenderer.js`): per-scene zoompan camera motion (push/pull/slide/slow zoom; still shots ≥5 s zoom slightly),
+   ASS subtitles, drawtext moment cards (textfile + expansion=none), exact frame counts, concat with video stream copy.
    Windows: bundled ffmpeg-static works. Linux needs system FFmpeg (`FFMPEG_PATH`) because ffmpeg-static on Linux lacks drawtext.
 
 ## Architecture notes
 - Long work runs as in-memory jobs (`services/jobs.js`); client polls: plan, generate-assets, recording, render.
 - Storage via `storage/projectRepository.js` (Mongo; JSON file fallback for dev, write-serialized).
-- Input validated in `validation/project.js`; media paths restricted to `public/assets`.
+- Input validated in `validation/project.js`; media paths restricted to `public/assets` and to the user's own projects.
+- Auth: JWT (`middleware/auth.js`, `routes/auth.js`, bcryptjs). `/api/projects`, `/api/ai` (except voices/voice-preview)
+  and `/api/render` are scoped to `req.user.id`; other users' projects answer 404. First account claims ownerless projects.
+- Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
+  App.jsx keeps a per-user localStorage cache and an ordered save queue (Saving…/Saved/Not saved · Retry in the editor).
 - CORS closed by default (CLIENT_URL), express-rate-limit on /api, /api/ai, /api/render.
-- Editor UI: `src/pages/EditorPage.jsx` + `src/styles/editor.css` (3 panes: scenes | preview + voiceover | details).
+- Editor UI: `src/pages/EditorPage.jsx` + `src/styles/editor.css`: no marketing navbar/footer; one studio toolbar
+  (Projects, title, save badge, Auto-motion, voice + preview, Generate media, Export); 3 panes: scenes | preview | inspector.
 - `GET /api/health` shows storage mode and active voice provider.
 
 ## Rules
@@ -38,7 +46,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 - Don't add features unless asked.
 
 ## Not done yet / open
-- No login/JWT (ask before adding).
-- Fish Audio and FLUX.2 klein not yet tested live with real keys.
-- Suggested, not built: per-scene zoom/pan motion (`bgMotion` exists but renderer ignores it), crossfades, voice picker.
+- Groq, Gemini and Cloudflare paths are covered by mocked tests; check them once with real keys.
+- `/assets` and `/rendered` files are public by unguessable project ID (needed for <img>/<video>); not token-protected.
+- `colab/` notebook is no longer used by the planner.
 - Git: `origin` is the user's repo (Mustajaab-droid/clipora, branch `main`). Zain's original repo is kept as the `zain` remote (MZainSaeed/clipora).

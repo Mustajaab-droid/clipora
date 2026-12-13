@@ -93,20 +93,20 @@ export const MARQUEE_TEMPLATES = [
 
 export const FAQ_ITEMS = [
   {
-    q: "Which video styles does Clipora support?",
-    a: "Clipora focuses on two signature faceless styles: Stickman Animation (driven by our reusable vector rig) and Dark Cartoon (moody, high-contrast illustrated stories).",
+    q: "Does Clipora cost anything to run?",
+    a: "No paid APIs are needed. Scripts come from the free Groq or Gemini tiers with a built-in planner as a backup, images from Cloudflare Workers AI's free daily allowance, voiceovers from free Edge TTS voices, and the MP4 is rendered on your own machine with FFmpeg.",
   },
   {
-    q: "Can I move and resize the Stickman character?",
-    a: "Yes. Drag the stickman directly inside the 9:16 stage preview to reposition it, and use the Size slider to scale from 40% to 160%. Its feet stay anchored so it never floats awkwardly.",
+    q: "What happens if the AI script service is down or out of quota?",
+    a: "Clipora tries Groq first, then Gemini 2.5 Flash. If both fail, its built-in planner writes a draft script and storyboard so you never hit a dead end. You can edit everything before generating media.",
   },
   {
-    q: "Where are my projects saved right now?",
-    a: "In this Phase 1 frontend release, all projects, scenes, and theme preferences are saved locally in your browser so you can create, edit, and preview instantly.",
+    q: "How does the camera motion work?",
+    a: "Every shot gets a subtle 2D camera move: push in, pull out, slide left or slide right. Auto-motion alternates push and pull for you, and you can override any shot. The preview and the exported MP4 use the same motion.",
   },
   {
-    q: "How will AI script generation and MP4 export work?",
-    a: "Clipora uses a shared scene JSON format. When the Node.js/Express + MongoDB backend is connected, AI script generation, voiceover sync, and vertical MP4 rendering plug directly into these same scenes.",
+    q: "Who can see my projects?",
+    a: "Projects belong to your account. They are stored on your Clipora server and only appear when you are logged in.",
   },
 ];
 
@@ -116,6 +116,8 @@ export function createDemoProject() {
     title: "The First Night on Mars",
     topic: "A lone explorer hears an unexpected radio signal during the first night on Mars.",
     style: "stickman-animation",
+    aspectRatio: "9:16",
+    autoMotion: true,
     updatedAt: new Date().toISOString(),
     scenes: [
       createScene({
@@ -125,7 +127,8 @@ export function createDemoProject() {
         narration: "The dust settled across the crater as night fell.",
         imagePrompt: "Red Martian horizon at dusk with soft glowing sun",
         bgPreset: "mars",
-        bgMotion: "zoom-in",
+        bgMotion: "push",
+        moment: { kind: "headline", value: "The first night on Mars", label: "Day 1" },
         character: { x: 46, y: 80, scale: 108, action: "wave", expression: "happy" },
       }),
       createScene({
@@ -135,7 +138,7 @@ export function createDemoProject() {
         narration: "A rhythmic pulse echoed through the helmet.",
         imagePrompt: "Dark sci-fi outpost skyline under starry night",
         bgPreset: "city",
-        bgMotion: "pan-left",
+        bgMotion: "pull",
         character: { x: 35, y: 80, scale: 102, action: "walk", expression: "focused", walkToX: 66 },
       }),
       createScene({
@@ -145,7 +148,8 @@ export function createDemoProject() {
         narration: "Three meters ahead, a warm light flickered on.",
         imagePrompt: "Glowing amber beacon illuminating Martian rock",
         bgPreset: "studio",
-        bgMotion: "zoom-in",
+        bgMotion: "push",
+        moment: { kind: "stat", value: "3 meters", label: "to the light" },
         character: { x: 52, y: 80, scale: 112, action: "point", expression: "surprised" },
       }),
     ],

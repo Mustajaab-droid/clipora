@@ -1,59 +1,75 @@
 import { getStorageMode } from "../config/db.js";
 import { ProjectModel } from "../models/Project.js";
+import { upgradeStoredProject } from "../validation/project.js";
 import { readAllFromFile, updateFile } from "./fileStore.js";
 
 // One place for project persistence. MongoDB is the primary store;
 // the JSON file is a development fallback when MongoDB is not configured.
+// Every public read and write is scoped to the owner's user id.
 const isMongo = () => getStorageMode() === "mongodb";
 const strip = doc => {
   if (!doc) return null;
   const { _id, __v, ...rest } = doc;
-  return rest;
+  return upgradeStoredProject(rest);
 };
 
-export async function listProjects() {
-  if (isMongo()) return (await ProjectModel.find().sort({ updatedAt: -1 }).lean()).map(strip);
-  return readAllFromFile();
+const notFound = () => Object.assign(new Error("Project not found"), { status: 404 });
+const duplicate = () => Object.assign(new Error("A project with this id already exists."), { status: 409 });
+const owned = (project, userId) => Boolean(project && userId && project.userId === userId);
+
+export async function listProjects(userId) {
+  if (isMongo()) return (await ProjectModel.find({ userId }).sort({ updatedAt: -1 }).lean()).map(strip);
+  return (await readAllFromFile()).filter(p => owned(p, userId)).map(upgradeStoredProject);
 }
 
-export async function findProject(id) {
-  if (isMongo()) return strip(await ProjectModel.findOne({ id }).lean());
-  return (await readAllFromFile()).find(p => p.id === id) || null;
+export async function findProject(userId, id) {
+  if (isMongo()) return strip(await ProjectModel.findOne({ id, userId }).lean());
+  const found = (await readAllFromFile()).find(p => p.id === id);
+  return owned(found, userId) ? upgradeStoredProject(found) : null;
 }
 
-export async function createProject(project) {
+export async function createProject(userId, project) {
+  const record = { ...project, userId };
   if (isMongo()) {
     try {
-      return strip((await ProjectModel.create(project)).toObject());
+      return strip((await ProjectModel.create(record)).toObject());
     } catch (error) {
-      if (error.code === 11000) throw Object.assign(new Error("A project with this id already exists."), { status: 409 });
+      if (error.code === 11000) throw duplicate();
       throw error;
     }
   }
   return updateFile(list => {
-    if (list.some(p => p.id === project.id)) {
-      throw Object.assign(new Error("A project with this id already exists."), { status: 409 });
-    }
-    return { list: [project, ...list], result: project };
+    if (list.some(p => p.id === project.id)) throw duplicate();
+    return { list: [record, ...list], result: record };
   });
 }
 
-// Replaces or inserts the whole project document.
-export async function upsertProject(id, project) {
+// Replaces or inserts the whole project document. A project owned by someone else is reported as missing.
+export async function upsertProject(userId, id, project) {
+  const record = { ...project, id, userId };
   if (isMongo()) {
-    return strip(await ProjectModel.findOneAndUpdate(
-      { id },
-      { $set: project },
-      { new: true, upsert: true, runValidators: true }
-    ).lean());
+    const existing = await ProjectModel.findOne({ id }, { userId: 1 }).lean();
+    if (existing && existing.userId !== userId) throw notFound();
+    try {
+      return strip(await ProjectModel.findOneAndUpdate(
+        { id, userId },
+        { $set: record },
+        { new: true, upsert: true, runValidators: true }
+      ).lean());
+    } catch (error) {
+      if (error.code === 11000) throw notFound();
+      throw error;
+    }
   }
   return updateFile(list => {
-    const exists = list.some(p => p.id === id);
-    return { list: exists ? list.map(p => (p.id === id ? project : p)) : [project, ...list], result: project };
+    const existing = list.find(p => p.id === id);
+    if (existing && !owned(existing, userId)) throw notFound();
+    return { list: existing ? list.map(p => (p.id === id ? record : p)) : [record, ...list], result: record };
   });
 }
 
 // Applies `change(current)` to the latest stored copy and saves the result.
+// Internal use by background jobs, after the route has checked ownership.
 // Returns null when the project does not exist.
 export async function modifyProject(id, change) {
   if (isMongo()) {
@@ -61,26 +77,47 @@ export async function modifyProject(id, change) {
     if (!current) return null;
     const next = await change(current);
     if (!next) return current;
+    const { userId: _ignored, ...rest } = next;
     return strip(await ProjectModel.findOneAndUpdate(
       { id },
-      { $set: { ...next, updatedAt: new Date() } },
+      { $set: { ...rest, updatedAt: new Date() } },
       { new: true, runValidators: true }
     ).lean());
   }
   return updateFile(async list => {
-    const current = list.find(p => p.id === id);
-    if (!current) return { list, result: null };
+    const stored = list.find(p => p.id === id);
+    if (!stored) return { list, result: null };
+    const current = upgradeStoredProject(stored);
     const next = await change(current);
     if (!next) return { list, result: current };
-    const saved = { ...next, updatedAt: new Date().toISOString() };
+    const saved = { ...next, userId: stored.userId, updatedAt: new Date().toISOString() };
     return { list: list.map(p => (p.id === id ? saved : p)), result: saved };
   });
 }
 
-export async function deleteProject(id) {
+// Returns true when a project owned by this user was deleted.
+export async function deleteProject(userId, id) {
+  if (isMongo()) return (await ProjectModel.deleteOne({ id, userId })).deletedCount > 0;
+  return updateFile(list => {
+    const target = list.find(p => p.id === id);
+    if (!owned(target, userId)) return { list, result: false };
+    return { list: list.filter(p => p.id !== id), result: true };
+  });
+}
+
+// Projects saved before accounts existed have no owner. Gives them to `userId`; returns how many.
+export async function claimUnownedProjects(userId) {
   if (isMongo()) {
-    await ProjectModel.deleteOne({ id });
-    return;
+    const result = await ProjectModel.updateMany({ userId: { $in: [null, ""] } }, { $set: { userId } });
+    return result.modifiedCount || 0;
   }
-  await updateFile(list => ({ list: list.filter(p => p.id !== id), result: null }));
+  return updateFile(list => {
+    let count = 0;
+    const next = list.map(p => {
+      if (p.userId) return p;
+      count++;
+      return { ...p, userId };
+    });
+    return { list: next, result: count };
+  });
 }

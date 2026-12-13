@@ -10,36 +10,35 @@ export function Footer() {
             <CliporaLogo />
           </a>
           <p className="footer-tagline">
-            Turn any topic into an animated faceless short. Stage scenes, direct Stickman motions, and preview in 9:16.
+            Turn a topic into an animated faceless short: locked cast, fast 3–4 second beats, subtle camera motion and a
+            narrated MP4 rendered on your own machine.
           </p>
-          <span className="footer-badge">MERN Phase 1 · Local Browser Studio</span>
+          <span className="footer-badge">Free stack · Groq or Gemini · Cloudflare Workers AI · Edge TTS · FFmpeg</span>
         </div>
 
         <div className="footer-cols">
           <div className="footer-col">
-            <h3>Workspace</h3>
-            <a href="#/">Overview</a>
-            <a href="#/projects">Projects Dashboard</a>
-            <a href="#/create">New Project</a>
+            <h3>Studio</h3>
+            <a href="#/projects">Projects</a>
+            <a href="#/create">New video</a>
+            <a href="#/styles">Styles</a>
           </div>
           <div className="footer-col">
             <h3>Styles</h3>
-            <a href="#/styles">Stickman Story (v1)</a>
-            <a href="#/styles">Motion Graphics (v2)</a>
-            <a href="#/styles">Fast-Cut Captions (v2)</a>
+            <a href="#/styles">Stickman animation</a>
+            <a href="#/styles">Dark cartoon</a>
           </div>
           <div className="footer-col">
-            <h3>Pipeline</h3>
-            <a href="#/projects">Shared Scene JSON</a>
-            <a href="#/create">9:16 Stage Preview</a>
-            <a href="#/styles">Reusable Vector Rig</a>
+            <h3>Account</h3>
+            <a href="#/login">Log in</a>
+            <a href="#/signup">Sign up</a>
           </div>
         </div>
       </div>
 
       <div className="container footer-bottom">
-        <span>© {new Date().getFullYear()} Clipora Studio. All rights reserved.</span>
-        <span>English UI · Stickman Story v1</span>
+        <span>© {new Date().getFullYear()} Clipora Studio</span>
+        <span>9:16 and 16:9 · English narration</span>
       </div>
     </footer>
   );

@@ -1,0 +1,146 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "clipora-auth-"));
+process.env.CLIPORA_DATA_DIR = dataDir;
+delete process.env.MONGODB_URI;
+delete process.env.JWT_SECRET;
+// Empty values keep dotenv from loading real provider keys from server/.env during tests.
+for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY"]) {
+  process.env[key] = "";
+}
+// A project saved before accounts existed (no owner).
+await fs.writeFile(path.join(dataDir, "projects.json"), JSON.stringify([
+  { id: "legacy1", title: "Old project", topic: "Rome", updatedAt: new Date().toISOString(),
+    scenes: [{ id: "s1", narration: "Hi", bgMotion: "pan-left" }] },
+]));
+const { createApp } = await import("../src/index.js");
+
+let server;
+let base;
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(resolve => server.once("listening", resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => {
+  server.close();
+  await fs.rm(dataDir, { recursive: true, force: true });
+});
+
+const call = (method, url, { body, token, headers = {} } = {}) => fetch(base + url, {
+  method,
+  headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...headers },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+async function signup(name, email, password = "correct-horse") {
+  const res = await call("POST", "/api/auth/signup", { body: { name, email, password } });
+  assert.equal(res.status, 201);
+  return res.json();
+}
+
+let alice;
+let bob;
+
+test("signup validates input and returns a token without the password hash", async () => {
+  assert.equal((await call("POST", "/api/auth/signup", { body: { name: "", email: "a@example.com", password: "longenough" } })).status, 400);
+  assert.equal((await call("POST", "/api/auth/signup", { body: { name: "A", email: "not-an-email", password: "longenough" } })).status, 400);
+  assert.equal((await call("POST", "/api/auth/signup", { body: { name: "A", email: "a@example.com", password: "short" } })).status, 400);
+  alice = await signup("Alice", "Alice@Example.com");
+  assert.ok(alice.token);
+  assert.deepEqual(Object.keys(alice.user).sort(), ["email", "id", "name"]);
+  assert.equal(alice.user.email, "alice@example.com");
+  const duplicate = await call("POST", "/api/auth/signup", { body: { name: "Other", email: "alice@example.com", password: "another-pass" } });
+  assert.equal(duplicate.status, 409);
+  const stored = await fs.readFile(path.join(dataDir, "users.json"), "utf8");
+  assert.doesNotMatch(stored, /correct-horse/);
+  bob = await signup("Bob", "bob@example.com");
+});
+
+test("login checks the password and /me needs a valid token", async () => {
+  const wrong = await call("POST", "/api/auth/login", { body: { email: "alice@example.com", password: "wrong-password" } });
+  assert.equal(wrong.status, 401);
+  const unknown = await call("POST", "/api/auth/login", { body: { email: "nobody@example.com", password: "correct-horse" } });
+  assert.equal(unknown.status, 401);
+  const ok = await call("POST", "/api/auth/login", { body: { email: "ALICE@example.com", password: "correct-horse" } });
+  assert.equal(ok.status, 200);
+  const { token, user } = await ok.json();
+  assert.equal(user.id, alice.user.id);
+  const me = await call("GET", "/api/auth/me", { token });
+  assert.equal((await me.json()).user.name, "Alice");
+  assert.equal((await call("GET", "/api/auth/me")).status, 401);
+  assert.equal((await call("GET", "/api/auth/me", { token: token + "x" })).status, 401);
+});
+
+test("protected routes need a login; voices, voice preview list and health stay public", async () => {
+  assert.equal((await call("GET", "/api/projects")).status, 401);
+  assert.equal((await call("POST", "/api/ai/plan", { body: { topic: "x" } })).status, 401);
+  assert.equal((await call("POST", "/api/render/abc")).status, 401);
+  assert.equal((await call("GET", "/api/render/status/abc")).status, 401);
+  assert.equal((await call("GET", "/api/ai/voices")).status, 200);
+  const health = await (await call("GET", "/api/health")).json();
+  assert.equal(health.ok, true);
+  assert.ok(health.planner.includes("Built-in"));
+});
+
+test("the first account receives projects saved before accounts existed", async () => {
+  const mine = await (await call("GET", "/api/projects", { token: alice.token })).json();
+  const legacy = mine.find(project => project.id === "legacy1");
+  assert.ok(legacy, "first user owns the legacy project");
+  assert.equal(legacy.scenes[0].bgMotion, "slide-left", "old camera names are upgraded");
+  const theirs = await (await call("GET", "/api/projects", { token: bob.token })).json();
+  assert.equal(theirs.some(project => project.id === "legacy1"), false);
+});
+
+test("users cannot read, overwrite, delete, generate or render each other's projects", async () => {
+  const project = { id: "alice-p1", title: "Alice video", topic: "Tides", scenes: [{ id: "a1", narration: "Hello", moment: { kind: "stat", value: "73%", label: "of tides" } }] };
+  assert.equal((await call("POST", "/api/projects", { token: alice.token, body: project })).status, 201);
+
+  assert.equal((await call("GET", "/api/projects/alice-p1", { token: bob.token })).status, 404);
+  const overwrite = await call("PUT", "/api/projects/alice-p1", { token: bob.token, body: { ...project, title: "Hijacked" } });
+  assert.equal(overwrite.status, 404);
+  assert.equal((await call("DELETE", "/api/projects/alice-p1", { token: bob.token })).status, 404);
+  assert.equal((await call("POST", "/api/ai/generate-assets/alice-p1", { token: bob.token, body: {} })).status, 404);
+  assert.equal((await call("POST", "/api/render/alice-p1", { token: bob.token })).status, 404);
+  assert.equal((await (await call("GET", "/api/render/status/alice-p1", { token: bob.token })).json()).status, "idle");
+  const upload = await fetch(base + "/api/ai/scene-image/alice-p1/a1", {
+    method: "PUT", headers: { Authorization: "Bearer " + bob.token, "Content-Type": "application/octet-stream" }, body: Buffer.from("x"),
+  });
+  assert.equal(upload.status, 404);
+  const bobList = await (await call("GET", "/api/projects", { token: bob.token })).json();
+  assert.equal(bobList.some(item => item.id === "alice-p1"), false);
+
+  const stillAlice = await (await call("GET", "/api/projects/alice-p1", { token: alice.token })).json();
+  assert.equal(stillAlice.title, "Alice video");
+  assert.deepEqual(stillAlice.scenes[0].moment, { kind: "stat", value: "73%", label: "of tides" });
+});
+
+test("a user cannot point their scenes at another user's media files", async () => {
+  const body = { id: "bob-p1", title: "Bob video", topic: "x", scenes: [{ id: "b1", narration: "Hi", imageUrl: "/assets/alice-p1/secret.jpg" }] };
+  const created = await (await call("POST", "/api/projects", { token: bob.token, body })).json();
+  assert.equal(created.scenes[0].imageUrl, "");
+  const own = await (await call("PUT", "/api/projects/bob-p1", {
+    token: bob.token, body: { ...body, scenes: [{ id: "b1", narration: "Hi", imageUrl: "/assets/bob-p1/mine.jpg" }] },
+  })).json();
+  assert.equal(own.scenes[0].imageUrl, "/assets/bob-p1/mine.jpg");
+});
+
+test("plan jobs are private to the user who started them", async () => {
+  const started = await call("POST", "/api/ai/plan", { token: alice.token, body: { topic: "Tides", scriptOnly: true, targetSeconds: 30 } });
+  assert.equal(started.status, 202);
+  const { jobId } = await started.json();
+  assert.equal((await (await call("GET", "/api/ai/plan/" + jobId, { token: bob.token })).json()).status, "idle");
+  let state;
+  for (let i = 0; i < 20; i++) {
+    state = await (await call("GET", "/api/ai/plan/" + jobId, { token: alice.token })).json();
+    if (state.status !== "running") break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  // No provider is configured in tests, so the built-in planner writes the draft.
+  assert.equal(state.status, "completed");
+  assert.equal(state.provider, "Built-in");
+  assert.ok(state.script.length > 50);
+});

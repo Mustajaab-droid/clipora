@@ -10,6 +10,21 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ASSETS_DIR = path.resolve(__dirname, "../../public/assets");
 
+export const DEFAULT_VOICE = "en-US-AndrewNeural";
+export const VOICE_PRESETS = [
+  { id: "en-US-AndrewNeural", label: "Andrew · Male (Warm Storyteller)" },
+  { id: "en-US-GuyNeural", label: "Guy · Male (Crisp Narrator)" },
+  { id: "en-US-BrianNeural", label: "Brian · Male (Deep Documentary)" },
+  { id: "en-US-AriaNeural", label: "Aria · Female (Expressive Storyteller)" },
+  { id: "en-US-JennyNeural", label: "Jenny · Female (Clear Conversational)" },
+  { id: "en-GB-RyanNeural", label: "Ryan · Male (British)" },
+  { id: "en-GB-SoniaNeural", label: "Sonia · Female (British)" },
+];
+
+export function sanitizeVoiceId(voice) {
+  return VOICE_PRESETS.some((v) => v.id === voice) ? voice : DEFAULT_VOICE;
+}
+
 // Fish Audio is used when FISH_AUDIO_API_KEY is set; otherwise the free Edge TTS voice.
 // FISH_AUDIO_VOICE_ID picks a voice from the Fish Audio library (the model ID on its page).
 export function voiceProvider() {
@@ -76,7 +91,27 @@ async function synthesizeWithEdge(text, voice) {
   return Buffer.concat(chunks);
 }
 
-export async function generateSceneVoiceover({ projectId, scene, voice = "en-US-AndrewNeural" }) {
+export async function generateVoicePreview(voice = DEFAULT_VOICE) {
+  const safeVoice = sanitizeVoiceId(voice);
+  const dir = path.join(PUBLIC_ASSETS_DIR, "_previews");
+  await fs.mkdir(dir, { recursive: true });
+  const filePath = path.join(dir, `${safeVoice}.mp3`);
+  const audioUrl = `/assets/_previews/${safeVoice}.mp3`;
+  try {
+    const stat = await fs.stat(filePath);
+    if (stat.size > 100) return { audioUrl, voice: safeVoice };
+  } catch {
+    // not cached yet
+  }
+  const sampleText = "Welcome to Clipora. Here is how this voice sounds for your story.";
+  const audio = await synthesizeWithEdge(sampleText, safeVoice);
+  await fs.writeFile(filePath, audio);
+  return { audioUrl, voice: safeVoice };
+}
+
+export async function generateSceneVoiceover({ projectId, scene, voice }) {
+  const explicitVoice = typeof voice === "string" && VOICE_PRESETS.some((v) => v.id === voice);
+  const safeVoice = sanitizeVoiceId(voice);
   const text = (scene.narration || scene.caption || "").trim();
   if (!text) throw new Error("Scene narration is empty.");
 
@@ -84,7 +119,9 @@ export async function generateSceneVoiceover({ projectId, scene, voice = "en-US-
   const dir = path.join(PUBLIC_ASSETS_DIR, projectId);
   await fs.mkdir(dir, { recursive: true });
 
-  const audio = voiceProvider() === "fish" ? await synthesizeWithFish(text) : await synthesizeWithEdge(text, voice);
+  const useFish = !explicitVoice && voiceProvider() === "fish";
+  const audio = useFish ? await synthesizeWithFish(text) : await synthesizeWithEdge(text, safeVoice);
+  const source = useFish ? "fish" : "edge";
   const filePath = path.join(dir, `${scene.id}.mp3`);
 
   const rawPath = filePath + ".raw.mp3";
@@ -94,8 +131,22 @@ export async function generateSceneVoiceover({ projectId, scene, voice = "en-US-
   } finally {
     await fs.unlink(rawPath).catch(() => {});
   }
-  const audioDuration = await measureAudioDuration(filePath);
-  return { audioUrl: `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`, audioDuration, voiceSource: voiceProvider() };
+  let audioDuration = await measureAudioDuration(filePath);
+  // Fast animatic beats (8–13 words) should land at about 3–4 seconds. A slightly slow read is
+  // tightened with a pitch-preserving tempo change, never more than MAX_TEMPO so it stays natural.
+  if (text.split(/\s+/).length <= BEAT_MAX_WORDS && audioDuration > BEAT_TARGET_SECONDS) {
+    const fittedPath = filePath + ".paced.mp3";
+    try {
+      await fitShortVoiceover(filePath, fittedPath, audioDuration);
+      await fs.rename(fittedPath, filePath);
+      audioDuration = await measureAudioDuration(filePath);
+    } catch (error) {
+      console.warn(`[ai:tts] Could not tighten scene ${scene.id}: ${error.message}`);
+    } finally {
+      await fs.unlink(fittedPath).catch(() => {});
+    }
+  }
+  return { audioUrl: `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`, audioDuration, voiceSource: source, voiceId: useFish ? "" : safeVoice };
 }
 
 const exec = promisify(execFile);
@@ -112,18 +163,34 @@ async function trimSilence(input, output) {
   ], { timeout: 30000, windowsHide: true });
 }
 
-export async function generateProjectVoiceovers({ projectId, scenes, force = false, onProgress = () => {} }) {
+const BEAT_MAX_WORDS = 13;
+const BEAT_TARGET_SECONDS = 4.4;
+const MAX_TEMPO = 1.25;
+
+async function fitShortVoiceover(input, output, duration) {
+  // Leave room for MP3 encoder padding. Tempo changes preserve pitch and spoken words.
+  const speed = Math.min(MAX_TEMPO, duration / (BEAT_TARGET_SECONDS - 0.08));
+  await exec(ffmpegPath, [
+    "-v", "error", "-y", "-i", input, "-af", "atempo=" + speed.toFixed(5),
+    "-c:a", "libmp3lame", "-b:a", "64k", output,
+  ], { timeout: 30000, windowsHide: true });
+}
+
+export async function generateProjectVoiceovers({ projectId, scenes, voice, force = false, onProgress = () => {} }) {
+  const explicitVoice = typeof voice === "string" && VOICE_PRESETS.some((v) => v.id === voice);
+  const safeVoice = explicitVoice ? voice : undefined;
+  const targetProvider = explicitVoice ? "edge" : voiceProvider();
   const updated = [];
   for (const [index, scene] of scenes.entries()) {
     onProgress(index, scenes.length);
-    // Keep existing audio unless it was made by a different voice provider (for example
-    // Edge TTS clips after FISH_AUDIO_API_KEY was added), so one video never mixes voices.
-    if (scene.audioUrl && scene.audioDuration > 0 && !force && (scene.voiceSource || "edge") === voiceProvider()) {
+    // Keep existing audio unless provider or selected voice changed, so one video never mixes voices.
+    const sameVoice = !explicitVoice || !scene.voiceId || scene.voiceId === safeVoice;
+    if (scene.audioUrl && scene.audioDuration > 0 && !force && (scene.voiceSource || "edge") === targetProvider && sameVoice) {
       updated.push(scene);
       continue;
     }
     try {
-      const audio = await generateSceneVoiceover({ projectId, scene });
+      const audio = await generateSceneVoiceover({ projectId, scene, voice: safeVoice });
       updated.push({ ...scene, ...audio, duration: audio.audioDuration, voiceError: "" });
     } catch (err) {
       console.warn(`[ai:tts] Scene ${scene.id} failed: ${err.message}`);

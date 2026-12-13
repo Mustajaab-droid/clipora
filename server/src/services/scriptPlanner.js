@@ -1,239 +1,551 @@
-import crypto from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { STICKMAN_ART, STICKMAN_SCRIPT, STICKMAN_SHOTS } from "./stickmanPrompts.js";
+import { sanitizeMoment } from "../validation/project.js";
 
-const STYLES = {
-  "stickman-animation": "Hand-drawn 2D stick figures with round white faces, expressive dot eyes, thin black limbs, clear silhouettes and flat fills. Use settings and props from the narration. A simple whiteboard illustration is appropriate for an abstract beat.",
-  "dark-cartoon": "Detailed 2D graphic novel illustration with expressive faces, bold ink contours, directional light and strong shadows. Use daylight or nighttime as the story requires. Keep characters readable even in dark scenes.",
-};
-
-// Providers are tried in order (Groq, then Qwen, then Gemini). Each gets this long before
-// the next one is tried, so a dead provider cannot hold a request for minutes.
-const PROVIDER_TIMEOUT_MS = Number(process.env.PLANNER_TIMEOUT_MS) || 45000;
-
-// Natural narration pace used to turn a target duration into a word count.
-export const WORDS_PER_SECOND = 2.5;
 export const MIN_TARGET_SECONDS = 15;
 export const MAX_TARGET_SECONDS = 600;
-// Longer videos get longer scenes, so a 10-minute video has about 50 images instead of 100.
-const LONG_FORM_SECONDS = 180;
-const STORYBOARD_BATCH = 12;
+const WORDS_PER_SECOND = 2.5;
+const STORYBOARD_BATCH = 8;
+// Name reported when Groq and Gemini are unavailable and the built-in planner writes the plan.
+export const LOCAL_PROVIDER = "Built-in";
 
-export function beatLimits(totalWords) {
-  return totalWords / WORDS_PER_SECOND > LONG_FORM_SECONDS ? { min: 18, max: 40 } : { min: 9, max: 25 };
+const styles = {
+  "stickman-animation": STICKMAN_ART,
+  "dark-cartoon": "Detailed 2D graphic novel illustration, expressive faces, bold outlines and directional lighting.",
+};
+
+// ---------------------------------------------------------------------------
+// Beats: fast animatic pacing, about 3–4 seconds (8–13 spoken words) per shot.
+// ---------------------------------------------------------------------------
+export function beatLimits() {
+  return { min: 8, max: 13 };
 }
 
-export function splitScript(script, { min = 9, max = 25 } = {}) {
-  const words = script.trim().split(/\s+/).filter(Boolean);
-  const beats = [];
-  let start = 0;
-  for (let i = 0; i < words.length; i++) {
-    const length = i - start + 1;
-    if ((length >= min && /[.!?]["')\]]?$/.test(words[i])) || length >= max || i === words.length - 1) {
-      beats.push(words.slice(start, i + 1).join(" "));
-      start = i + 1;
-    }
-  }
-  return beats;
-}
+const SENTENCE_END = /[.!?…]["')\]’”]*$/;
+const CLAUSE_END = /[,;:]["')\]’”]*$|^[—–]$/;
 
-export function buildImagePrompt(scene, style, aspectRatio) {
-  const visual = scene.visual || {};
-  return [
-    "Style: " + (STYLES[style] || STYLES["stickman-animation"]),
-    "Scene: " + (scene.imagePrompt || scene.narration || scene.title || "A clear story illustration"),
-    "Camera: " + (visual.camera || "eye-level medium shot with a clear focal point") + (aspectRatio === "16:9" ? "; native 16:9 widescreen framing" : "; native 9:16 portrait framing"),
-    "Palette and lighting: " + (visual.palette || "colors and lighting appropriate to the setting"),
-    "Characters: " + (visual.characters || "include only characters called for by this scene"),
-    ...(typeof scene.imageInstructions === "string" && scene.imageInstructions.trim()
-      ? ["Additional scene instructions: " + scene.imageInstructions.trim().slice(0, 600)] : []),
-    "No text, no captions, no lettering, no logos, no watermarks. Do not add unmentioned people or props.",
-  ].join("\n");
-}
-
-function plannerProviders() {
-  const colab = process.env.COLAB_LLM_URL?.trim().replace(/\/+$/, "");
-  const colabSecret = process.env.COLAB_LLM_SECRET?.trim();
-  const gemini = process.env.GEMINI_API_KEY?.trim();
-  const groq = process.env.GROQ_API_KEY?.trim();
-  const providers = [];
-  if (groq) providers.push({
-    name: "Groq",
-    url: "https://api.groq.com/openai/v1/chat/completions",
-    headers: { Authorization: "Bearer " + groq },
-    body: prompt => ({
-      model: process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b",
-      messages: [{ role: "user", content: prompt }],
-      response_format: { type: "json_object" },
-      max_completion_tokens: 8192,
-    }),
-    extract: data => JSON.parse(data.choices?.[0]?.message?.content || "{}"),
-  });
-  if (colab) providers.push({
-    name: "Qwen",
-    url: colab + "/plan",
-    headers: colabSecret ? { "X-Worker-Secret": colabSecret } : {},
-    body: prompt => ({ prompt }),
-    extract: data => data.plan,
-  });
-  if (gemini) providers.push({
-    name: "Gemini",
-    url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-    headers: { "x-goog-api-key": gemini },
-    body: prompt => ({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } }),
-    extract: data => JSON.parse(data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "{}"),
-  });
-  if (!providers.length) throw new Error("Configure Groq, a Qwen worker or Gemini before planning scenes.");
-  return providers;
-}
-
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-// Sends one prompt, trying each provider in order. `check(result)` throws if the JSON is unusable.
-// A rate-limited provider (HTTP 429) is retried once after a short wait before moving on.
-async function askPlanner(prompt, check) {
-  const errors = [];
-  for (const provider of plannerProviders()) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const response = await fetch(provider.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...provider.headers },
-          body: JSON.stringify(provider.body(prompt)),
-          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-        });
-        if (response.status === 429 && attempt === 0) {
-          await wait(8000);
-          continue;
-        }
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const result = provider.extract(await response.json());
-        return { provider: provider.name, value: check(result) };
-      } catch (error) {
-        errors.push(`${provider.name}: ${error.name === "TimeoutError" ? "timed out" : error.name === "TypeError" ? "connection or invalid response" : error.message}`);
+// Splits one long sentence into near-equal chunks, preferring commas and semicolons as cut points.
+function splitLongSentence(words, max) {
+  const count = Math.ceil(words.length / max);
+  const cuts = [0];
+  for (let part = 1; part < count; part++) {
+    const ideal = Math.round((words.length * part) / count);
+    let cut = Math.min(ideal, cuts.at(-1) + max);
+    for (const offset of [0, -1, 1, -2, 2]) {
+      const index = ideal + offset;
+      const size = index - cuts.at(-1);
+      const rest = words.length - index;
+      if (size >= 3 && size <= max && rest >= 3 && rest <= max * (count - part) && CLAUSE_END.test(words[index - 1])) {
+        cut = index;
         break;
       }
     }
+    cuts.push(cut);
   }
-  throw new Error("Storyboard planning failed. " + errors.join("; "));
+  cuts.push(words.length);
+  return cuts.slice(1).map((end, index) => words.slice(cuts[index], end));
 }
 
-const OUTPUT_FORMAT = `Return strict JSON: {"palette":"video palette and lighting direction","characters":{"character-id":"fixed face, hair, proportions, outfit and signature details"},"scenes":[{"title":"short title","narration":"spoken English","caption":"short optional overlay","scene":"visible action or subject, setting, time and relevant props","camera":"shot size, angle and subject placement","characterIds":["character-id"]}]}.
-Reference only characters present in that shot. Reuse IDs for recurring characters.`;
-
-function toScenes(plan, beats, style) {
-  return plan.scenes.map((item, index) => {
-    const narration = beats ? beats[index] : item.narration?.trim();
-    if (!narration || !item.scene?.trim() || !item.camera?.trim() || !Array.isArray(item.characterIds)) {
-      throw new Error(`scene ${index + 1} is missing narration, visual direction, camera or characters`);
+export function splitScript(script, { min, max } = beatLimits()) {
+  const words = String(script || "").trim().split(/\s+/).filter(Boolean);
+  const sentences = [];
+  let current = [];
+  for (const word of words) {
+    current.push(word);
+    if (SENTENCE_END.test(word)) {
+      sentences.push(current);
+      current = [];
     }
-    const characters = item.characterIds.map(id => {
-      const profile = Object.hasOwn(plan.characters || {}, id) && plan.characters[id];
-      if (typeof profile !== "string" || !profile.trim()) throw new Error("scene includes an undefined character");
-      return id + ": " + profile;
-    }).join("; ");
-    return {
-      id: crypto.randomUUID(),
-      title: String(item.title || `Scene ${index + 1}`).slice(0, 80),
-      narration,
-      caption: String(item.caption || "").slice(0, 120),
-      duration: Math.round(Math.max(1, narration.split(/\s+/).length / WORDS_PER_SECOND) * 10) / 10,
-      imagePrompt: item.scene,
-      visual: { camera: item.camera, palette: plan.palette, characters },
-      imageUrl: "",
-      audioUrl: "",
-      bgPreset: style === "dark-cartoon" ? "city" : "paper",
-      bgMotion: "none",
-      character: { x: 50, y: 79, scale: 100, action: "idle", expression: "neutral", walkToX: 72 },
-    };
-  });
-}
-
-function checkPlan(plan, { count, min, max }) {
-  if (!plan?.palette?.trim() || !Array.isArray(plan.scenes)) throw new Error("invalid storyboard format");
-  if (count != null ? plan.scenes.length !== count : plan.scenes.length < min || plan.scenes.length > max) {
-    throw new Error("wrong scene count");
   }
-  return plan;
+  if (current.length) sentences.push(current);
+
+  const beats = [];
+  let beat = [];
+  const flush = ({ final = false } = {}) => {
+    if (!beat.length) return;
+    // A short fragment ("Yes. No way.") joins the previous shot when it fits, so it does not
+    // become a one-second flash. A short final line stays on its own as the punchline.
+    const previous = beats.at(-1);
+    if (!final && beat.length < min && previous && previous.split(" ").length + beat.length <= max) {
+      beats[beats.length - 1] = previous + " " + beat.join(" ");
+    } else {
+      beats.push(beat.join(" "));
+    }
+    beat = [];
+  };
+  for (const sentence of sentences) {
+    if (sentence.length > max) {
+      let long = sentence;
+      const previous = beats.at(-1);
+      const fitsBack = previous && previous.split(" ").length + beat.length <= max;
+      // A short fragment that cannot join the previous shot leads into the long sentence instead.
+      if (beat.length && beat.length < min && !fitsBack) {
+        long = [...beat, ...sentence];
+        beat = [];
+      } else {
+        flush();
+      }
+      for (const chunk of splitLongSentence(long, max)) beats.push(chunk.join(" "));
+      continue;
+    }
+    if (beat.length + sentence.length > max) flush();
+    beat.push(...sentence);
+    if (beat.length >= min) flush();
+  }
+  flush({ final: true });
+  return beats;
 }
 
-// Step 1 for longer videos: write the full narration at the requested length.
-async function writeScript({ topic, words, openingExamples }) {
-  const prompt = `Write the narration for an English faceless video about the topic below.
-Length: about ${words} words (it is read aloud at about ${WORDS_PER_SECOND * 60} words per minute). Do not go under ${Math.round(words * 0.85)} words.
-Open on a concrete surprising detail, a specific moment or an immediate unanswered question. Build the topic in clear sections with specific details and examples, and end with a payoff. Use natural spoken English in full sentences. No headings, stage directions, lists, or speaker labels. Avoid recycled catchphrases, filler, and unsupported factual claims.
-Return strict JSON: {"script":"the full narration"}.
-Data follows:
-${JSON.stringify({ topic, avoidRecentOpenings: openingExamples })}`;
-  return askPlanner(prompt, result => {
-    const script = typeof result?.script === "string" ? result.script.trim() : "";
-    const count = script.split(/\s+/).filter(Boolean).length;
-    if (count < words * 0.6) throw new Error(`script too short (${count} of about ${words} words)`);
-    return script;
+// EmberTube-style "assemble": alternate push and pull so consecutive shots never move the same way.
+export function assembleMotion(scenes) {
+  return scenes.map((scene, index) => ({ ...scene, bgMotion: index % 2 === 0 ? "push" : "pull" }));
+}
+
+// ---------------------------------------------------------------------------
+// Image prompts
+// ---------------------------------------------------------------------------
+const shotDirection = [
+  "Write 55–85 useful words for each scene description (at least 160 characters).",
+  "Describe a single drawable moment, not a synopsis. State the main subject, visible action or pose, the location and era if relevant, distinguishing props and their materials, and what sits in the foreground and background.",
+  "Make the shot readable at a glance. A close-up should have a relevant blurred background and a clear focal point. Do not invent a full-body character in a prop insert.",
+  "Use camera for the shot scale, viewpoint and subject placement. Specify a visible light source, shadows and dominant colors in the scene description, consistent with the shared palette.",
+  "Write only visible details. Avoid generic quality adjectives and details unrelated to this beat.",
+].join(" ");
+
+const momentDirection = [
+  "moment is an optional on-screen motion-graphic card.",
+  'Use kind "stat" for a striking number from the narration (value is the number such as "73%" or "1,200 years"; label is 2–6 words of context),',
+  '"headline" for the opening hook or a chapter title (value up to 6 words), or "quote" for a short memorable line (value is the line; label is the speaker).',
+  'Use at most one moment in every four shots and set kind "none" otherwise. Never invent numbers or quotes that are not in the narration.',
+].join(" ");
+
+export function buildImagePrompt(scene, style, aspectRatio, limit = 2048) {
+  const visual = scene.visual || {};
+  const format = aspectRatio === "16:9" ? "16:9 landscape" : "9:16 portrait";
+  const notes = scene.imageInstructions?.trim();
+  const required = [
+    "Style: " + (styles[style] || styles["stickman-animation"]),
+    "Format: " + format + ". Keep the focal subject readable and clear of the frame edges.",
+    "No text, captions, lettering, logos or watermarks.",
+  ];
+  const parts = [
+    ["Scene: ", scene.imagePrompt || scene.narration || scene.title || "A clear story illustration", 44],
+    ["Camera: ", visual.camera || "Eye-level shot with a clear focal point", 13],
+    ["Palette and lighting: ", visual.palette || "Lighting and colors appropriate to the setting", 11],
+    ["Characters: ", visual.characters || "Include only characters in this scene", 17],
+    ...(notes ? [["Additional scene instructions: ", notes, 15]] : []),
+  ];
+  const values = parts.map(([, value]) => value.replace(/\s+/g, " ").trim());
+  const remaining = Math.max(0, limit - required.join("\n").length -
+    parts.reduce((size, [label]) => size + label.length + 1, 0));
+  const lengths = parts.map(([, , share], index) => Math.min(values[index].length, Math.floor(remaining * share / 100)));
+  let spare = remaining - lengths.reduce((sum, size) => sum + size, 0);
+  for (let index = 0; index < parts.length && spare > 0; index++) {
+    const extra = Math.min(spare, values[index].length - lengths[index]);
+    lengths[index] += extra;
+    spare -= extra;
+  }
+  const lines = parts.map(([label], index) => {
+    const value = values[index];
+    const prefix = value.slice(0, lengths[index]);
+    const end = prefix.lastIndexOf(" ");
+    return label + (prefix.length < value.length && end > prefix.length / 2 ? prefix.slice(0, end) : prefix);
   });
+  return [...required.slice(0, 2), ...lines, required[2]].join("\n");
 }
 
-// Step 2: storyboard the beats in batches. Later batches receive the palette and characters
-// chosen so far, so the look and the cast stay consistent across the whole video.
-async function storyboardBeats({ beats, topic, style, ratio, onProgress }) {
-  const scenes = [];
-  let palette = "";
-  const characters = {};
-  let provider = "";
-  for (let start = 0; start < beats.length; start += STORYBOARD_BATCH) {
-    const batch = beats.slice(start, start + STORYBOARD_BATCH);
-    onProgress?.({ step: "storyboard", done: start, total: beats.length });
-    const prompt = `You are storyboarding an English video for Clipora.
-Visual style: ${STYLES[style] || STYLES["stickman-animation"]}
-Compose natively for ${ratio}. Vary the shot and lighting as the narrative changes. Keep captions out of the artwork.
-Keep the supplied narration beats in order. Produce exactly ${batch.length} visual scenes, one for each beat. The application preserves the original narration.
-${palette ? `Keep this video palette exactly: ${JSON.stringify(palette)}. These characters are already defined; reuse their IDs and descriptions unchanged when they appear, and add new IDs only for new characters: ${JSON.stringify(characters)}.` : "Pick one topic-specific palette for this video."}
-${OUTPUT_FORMAT}
-Data follows:
-${JSON.stringify({ topic, beats: batch, part: `${Math.floor(start / STORYBOARD_BATCH) + 1} of ${Math.ceil(beats.length / STORYBOARD_BATCH)}` })}`;
-    const result = await askPlanner(prompt, plan => {
-      checkPlan(plan, { count: batch.length });
-      const merged = { ...plan, palette: palette || plan.palette, characters: { ...(plan.characters || {}), ...characters } };
-      return { plan: merged, scenes: toScenes(merged, batch, style) };
+// ---------------------------------------------------------------------------
+// Free LLM providers: Groq first, then Gemini 2.5 Flash. The built-in planner covers everything else.
+// ---------------------------------------------------------------------------
+const PROVIDER_TIMEOUT_MS = () => Number(process.env.PLANNER_TIMEOUT_MS) || 45000;
+
+function providerList() {
+  const providers = [];
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (groqKey) {
+    providers.push({
+      name: "Groq",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      headers: { Authorization: "Bearer " + groqKey },
+      body: prompt => ({
+        model: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+        messages: [
+          { role: "system", content: "You are a careful storyboard and script writer. Reply with one valid JSON object only." },
+          { role: "user", content: prompt },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.7,
+        max_completion_tokens: 8192,
+      }),
+      parse: data => JSON.parse(data.choices?.[0]?.message?.content || ""),
     });
-    provider ||= result.provider;
-    palette ||= result.value.plan.palette;
-    Object.assign(characters, result.value.plan.characters);
-    scenes.push(...result.value.scenes);
   }
-  onProgress?.({ step: "storyboard", done: beats.length, total: beats.length });
-  return { provider, scenes };
+  if (geminiKey) {
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    providers.push({
+      name: "Gemini",
+      url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+      headers: { "x-goog-api-key": geminiKey },
+      body: (prompt, schema) => ({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: schema,
+          maxOutputTokens: 8192,
+          // Gemini 2.5 thinks by default, which spends the free quota and can cut the JSON short.
+          ...(model.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+      }),
+      parse: data => JSON.parse(
+        data.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text || "").join("") || ""
+      ),
+    });
+  }
+  return providers;
 }
 
-export async function planScenesFromTopic({ topic, script, style, aspectRatio, recentOpenings, targetSeconds = 60, onProgress }) {
+export function plannerProviders() {
+  return providerList().map(provider => provider.name);
+}
+
+export class PlannerUnavailableError extends Error {
+  constructor(errors) {
+    super("AI planning is unavailable. " + (errors.length ? errors.join(". ") : "No provider is configured") + ".");
+    this.errors = errors;
+  }
+}
+
+function describeFailure(name, error, status) {
+  if (status === 429) return name + ": free quota or rate limit reached (HTTP 429)";
+  if (status === 503) return name + ": service busy (HTTP 503)";
+  if (status) return name + ": HTTP " + status;
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return name + ": request timed out";
+  if (error?.name === "TypeError") return name + ": connection failed";
+  return name + ": invalid JSON response";
+}
+
+async function requestPlan(prompt, reportProvider, isValid, schema) {
+  const errors = [];
+  for (const provider of providerList()) {
+    let status = 0;
+    try {
+      const response = await fetch(provider.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...provider.headers },
+        body: JSON.stringify(provider.body(prompt, schema)),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS()),
+      });
+      if (!response.ok) {
+        status = response.status;
+        throw new Error("HTTP " + status);
+      }
+      const result = provider.parse(await response.json());
+      if (!isValid(result)) throw new Error("Invalid planner response");
+      reportProvider(provider.name);
+      return result;
+    } catch (error) {
+      errors.push(describeFailure(provider.name, error, status));
+    }
+  }
+  throw new PlannerUnavailableError(errors);
+}
+
+function logFallback(task, error) {
+  console.warn(`[planner] ${task}: using the built-in planner. ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
+// Built-in planner: deterministic, no network, never fails. Used when Groq and Gemini are
+// missing, rate limited (429), busy (503), slow or return invalid JSON.
+// ---------------------------------------------------------------------------
+const LOCAL_CAST = {
+  "stickman-animation": "narrator: a stick figure with a round white head, two dot eyes, a small curved mouth, thin black stick limbs and a plain mustard-yellow t-shirt",
+  "dark-cartoon": "lead: a young adult with short dark hair, a pale angular face, wide watchful eyes, an olive-green hooded jacket and dark jeans",
+};
+const LOCAL_PALETTE = {
+  "stickman-animation": "Warm cream paper background, mustard yellow, brick red and teal accents, flat fills with thick black outlines",
+  "dark-cartoon": "Deep navy and ink black with one warm amber light source, desaturated greens, strong cast shadows",
+};
+const LOCAL_SHOTS = [
+  "Wide establishing shot at eye level, subject small in the lower third with open space around them",
+  "Medium side-profile shot, subject centered, clear silhouette against a simple background",
+  "Close-up insert on the key prop from the line, subject partly visible at the frame edge",
+  "Over-the-shoulder medium shot looking toward the main object of the line",
+  "Top-down view of the scene showing the layout of props on the ground or table",
+  "Low-angle medium shot, subject slightly left of center with the setting rising behind them",
+];
+
+const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+// "Why Romans brushed with bone?" -> "why Romans brushed with bone", so it reads inside a sentence.
+const cleanTopic = topic => {
+  const text = String(topic || "").replace(/\s+/g, " ").trim().replace(/[.?!]+$/, "");
+  if (!text) return "this story";
+  return /^(why|how|what|when|where|who|the|a|an|one|my|our)\b/i.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+};
+const hashText = text => [...String(text)].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7);
+const wordCount = text => String(text).split(/\s+/).filter(Boolean).length;
+
+export function buildLocalScript({ topic, targetSeconds = 60 }) {
+  const subject = cleanTopic(topic);
+  const target = Math.max(30, Math.round(targetSeconds * WORDS_PER_SECOND));
+  const hooks = [
+    `Here is something most people never stop to ask about ${subject}.`,
+    `Let's talk about ${subject}, because the real story starts somewhere smaller than you think.`,
+    `Everyone thinks they already understand ${subject}, but almost nobody knows how it really started.`,
+  ];
+  const context = [
+    "To understand it, we have to start much smaller than you think.",
+    `Every big story about ${subject} begins with one ordinary moment.`,
+    "At first, nothing about that moment looks unusual at all.",
+  ];
+  const build = [
+    "Then one small detail changes, and everything around it starts to shift.",
+    "People notice, but they explain it away with the easiest answer they can find.",
+    "The same pattern repeats, a little louder every single time.",
+    "Look closer, and the separate pieces finally start to connect.",
+    "Each step makes sense on its own, which is exactly why it is so easy to miss.",
+    "Somewhere in the middle, the stakes quietly get much higher.",
+    "And the people involved are making choices with only half of the picture.",
+    `That is the point where ${subject} stops being simple.`,
+  ];
+  const turn = [
+    "Here is the part that changes how you see the whole thing.",
+    "It was never about one big moment. It was about many small ones adding up.",
+  ];
+  const payoff = [
+    `So the next time you think about ${subject}, remember that quiet first moment.`,
+    "Because that is where the real story was hiding all along.",
+  ];
+  const opening = [hooks[hashText(subject) % hooks.length]];
+  const closing = [...turn, ...payoff];
+  const middle = [];
+  const words = () => wordCount([...opening, ...middle, ...closing].join(" "));
+  const pool = [...context, ...build];
+  for (let i = 0; words() < target && i < 400; i++) {
+    middle.push(i < context.length ? context[i] : build[(i - context.length) % build.length]);
+  }
+  // Very short videos: keep the hook and the payoff only.
+  const lines = target < 50 ? [...opening, turn[1], payoff[0]] : [...opening, ...middle, ...closing];
+  return lines.join(" ").replace(/\s+/g, " ").trim() || pool[0];
+}
+
+function localTitle(line) {
+  const words = line.replace(/[^\p{L}\p{N}'’\s-]/gu, "").split(/\s+/).filter(Boolean).slice(0, 5);
+  return capitalize(words.join(" ").toLowerCase()) || "Scene";
+}
+
+const STAT_PATTERN = /(\$\s?\d[\d,.]*\s?(?:million|billion|thousand|k)?|\d[\d,.]*\s?(?:%|percent\b)|\b\d[\d,.]*\s(?:million|billion|thousand|hundred|years?|days?|hours?|minutes?|people|times|miles|kilometers|km|meters|feet|tons|dollars|pounds)\b|\b\d+\s?(?:BC|BCE|AD|CE)\b|\b(?:1[0-9]|20)\d{2}\b)/i;
+
+function localMoment(line, index, subject) {
+  if (index === 0) return { kind: "headline", value: capitalize(subject.split(/\s+/).slice(0, 6).join(" ")).slice(0, 60), label: "" };
+  const stat = line.match(STAT_PATTERN);
+  if (stat) {
+    const label = line.replace(stat[0], "").replace(/[^\p{L}\p{N}'’\s]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 5).join(" ");
+    return { kind: "stat", value: stat[0].trim().slice(0, 24), label: capitalize(label.toLowerCase()).slice(0, 80) };
+  }
+  return { kind: "none", label: "", value: "" };
+}
+
+export function buildLocalScene({ line, index, topic, style }) {
+  const subject = cleanTopic(topic);
+  const cast = LOCAL_CAST[style] || LOCAL_CAST["stickman-animation"];
+  const castName = cast.split(":")[0];
+  const quoted = line.replace(/["“”]/g, "'");
+  return {
+    title: localTitle(line).slice(0, 80),
+    imagePrompt: (`The ${castName} acts out this moment from a story about ${subject}: "${quoted}". ` +
+      "Show the main subject and one or two clear props named in the line, in a simple setting that fits the story. " +
+      `Foreground: the ${castName} mid-gesture, reacting to the moment. Background: a plain environment with a few drawn details. ` +
+      "One soft light source from the side with flat, readable shadows.").slice(0, 1200),
+    camera: LOCAL_SHOTS[index % LOCAL_SHOTS.length],
+    palette: LOCAL_PALETTE[style] || LOCAL_PALETTE["stickman-animation"],
+    characters: cast,
+    moment: localMoment(line, index, subject),
+  };
+}
+
+function expandLocally(scene) {
+  const base = (scene.imagePrompt || scene.narration || scene.title || "A clear story illustration").trim();
+  const extra = [
+    scene.narration && !base.includes(scene.narration.trim()) ? `The moment shows: "${scene.narration.trim()}".` : "",
+    "Place the main subject on a clear focal point with one or two readable props in the foreground.",
+    "Keep the background simple with a few details that set the location, lit by one visible light source with soft shadows.",
+  ].filter(Boolean).join(" ");
+  return {
+    imagePrompt: (base + " " + extra).replace(/\s+/g, " ").trim().slice(0, 1200),
+    camera: (scene.visual?.camera || LOCAL_SHOTS[0]).slice(0, 600),
+    provider: LOCAL_PROVIDER,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Public planner API
+// ---------------------------------------------------------------------------
+export async function expandScenePrompt(scene, style, aspectRatio) {
+  let provider;
+  try {
+    const result = await requestPlan([
+      "Expand this image description for a Clipora shot. Keep the original subject and story facts. Return only JSON with scene and camera strings.",
+      shotDirection,
+      style === "stickman-animation" ? STICKMAN_SHOTS : "",
+      buildImagePrompt(scene, style, aspectRatio),
+    ].join("\n"), name => { provider = name; }, value =>
+      typeof value?.scene === "string" && value.scene.trim().length >= 160 &&
+      typeof value.camera === "string" && Boolean(value.camera.trim()), {
+        type: "object", required: ["scene", "camera"],
+        properties: { scene: { type: "string" }, camera: { type: "string" } },
+      });
+    return { imagePrompt: result.scene.trim().slice(0, 1200), camera: result.camera.trim().slice(0, 600), provider };
+  } catch (error) {
+    if (!(error instanceof PlannerUnavailableError)) throw error;
+    logFallback("Expand description", error);
+    return expandLocally(scene);
+  }
+}
+
+function cleanOpenings(recentOpenings) {
+  return Array.isArray(recentOpenings) ? recentOpenings.filter(v => typeof v === "string").slice(0, 5).map(v => v.slice(0, 200)) : [];
+}
+
+export async function writeScript({ topic, style = "stickman-animation", targetSeconds = 60, recentOpenings, previousScript = "" }) {
+  let provider;
+  const wordTarget = Math.round(targetSeconds * WORDS_PER_SECOND);
+  try {
+    const result = await requestPlan([
+      "Write a voiceover script in natural spoken English. Open on a specific detail, build momentum with concrete moments, and end with a payoff. Avoid stock hooks, generic filler, and unsupported factual claims.",
+      "Pace it like a fast animatic: short spoken lines of 8 to 13 words, each one a new picture.",
+      style === "stickman-animation" ? STICKMAN_SCRIPT : "",
+      "Return only a JSON object with a script string. No stage directions or headings.",
+      "Length: about " + wordTarget + " words.",
+      previousScript ? "Rewrite from a different opening angle and use a different story structure than the previous draft." : "",
+      JSON.stringify({ topic, avoidRecentOpenings: cleanOpenings(recentOpenings), previousScript }),
+    ].join("\n"), name => { provider = name; }, value => typeof value?.script === "string" && Boolean(value.script.trim()),
+      { type: "object", properties: { script: { type: "string" } }, required: ["script"] });
+    return { script: result.script.trim(), provider };
+  } catch (error) {
+    if (!(error instanceof PlannerUnavailableError)) throw error;
+    logFallback("Script", error);
+    return { script: buildLocalScript({ topic, targetSeconds }), provider: LOCAL_PROVIDER, fallbackReason: error.errors.join(". ") };
+  }
+}
+
+function storyboardSchema(size) {
+  return {
+    type: "object", required: ["palette", "characters", "scenes"],
+    properties: {
+      palette: { type: "string" },
+      characters: { type: "object", additionalProperties: { type: "string" } },
+      scenes: { type: "array", minItems: size, maxItems: size, items: {
+        type: "object", required: ["title", "scene", "camera", "characterIds"],
+        properties: {
+          title: { type: "string" },
+          scene: { type: "string", description: "A 55–85 word drawable shot description with subject, visible action, setting, props and materials, foreground and background, and lighting." },
+          camera: { type: "string" },
+          characterIds: { type: "array", items: { type: "string" } },
+          moment: { type: "object", properties: {
+            kind: { type: "string", enum: ["none", "headline", "stat", "quote"] }, label: { type: "string" }, value: { type: "string" },
+          } },
+        },
+      } },
+    },
+  };
+}
+
+export async function planScenesFromTopic({ topic, script, style, aspectRatio, recentOpenings, targetSeconds = 60, onProgress = () => {} }) {
+  const providerNames = new Set();
+  const reportProvider = name => providerNames.add(name);
   const ratio = aspectRatio === "16:9" ? "16:9" : "9:16";
-  const openingExamples = (Array.isArray(recentOpenings) ? recentOpenings : []).slice(0, 5).map(item => String(item).slice(0, 200));
-  const seconds = Math.min(MAX_TARGET_SECONDS, Math.max(MIN_TARGET_SECONDS, Number(targetSeconds) || 60));
-  const words = Math.round(seconds * WORDS_PER_SECOND);
-
-  // Pasted script: the script decides the length.
-  if (script) {
-    const beats = splitScript(script, beatLimits(script.split(/\s+/).length));
-    return storyboardBeats({ beats, topic, style, ratio, onProgress });
+  const openings = cleanOpenings(recentOpenings);
+  let narration = script;
+  if (!narration) {
+    onProgress({ step: "script" });
+    const draft = await writeScript({ topic, style, targetSeconds, recentOpenings });
+    narration = draft.script;
+    reportProvider(draft.provider);
   }
+  const beats = splitScript(narration);
+  if (!beats.length || beats.length > 400) throw new Error("This script needs too many shots. Shorten it and try again.");
+  const batches = Array.from({ length: Math.ceil(beats.length / STORYBOARD_BATCH) }, (_, i) =>
+    beats.slice(i * STORYBOARD_BATCH, i * STORYBOARD_BATCH + STORYBOARD_BATCH));
+  onProgress({ step: "storyboard", done: 0, total: beats.length });
+  const scenes = [];
+  // Locked cast: character descriptions from the first batch are reused word for word in every shot.
+  const profiles = new Map();
+  let palette = "";
+  let useLocal = false;
+  for (const batch of batches) {
+    let result = null;
+    if (!useLocal) {
+      const data = { topic, beats: batch, avoidRecentOpenings: openings };
+      if (palette) Object.assign(data, { palette, characters: Object.fromEntries(profiles), previousScene: scenes.at(-1)?.title });
+      try {
+        result = await requestPlan([
+          "You are the Clipora storyboard director. Return a valid JSON object only.",
+          "Visual style: " + (styles[style] || styles["stickman-animation"]),
+          shotDirection,
+          style === "stickman-animation" ? STICKMAN_SHOTS : "",
+          "Frame each composition for " + ratio + ". Art must contain no captions, lettering, logos or watermarks.",
+          `Return exactly ${batch.length} shot objects, one per numbered narration beat in the same order. Each beat lasts about 3 to 4 seconds, so show one clear idea per shot. Vary shot size and focal subject. The app already has the narration, so omit it from the storyboard.`,
+          palette ? "Keep this video palette exactly. Reuse existing character IDs and their locked descriptions word for word." :
+            "Choose a palette based on the story. Lock the cast: describe each recurring character once with a fixed face, hair, outfit and colors, and reuse it in every shot.",
+          momentDirection,
+          'Format: {"palette":"...","characters":{"character-id":"appearance"},"scenes":[{"title":"...","scene":"visible action, setting and relevant props","camera":"shot size, angle and placement","characterIds":["character-id"],"moment":{"kind":"none","label":"","value":""}}]}',
+          "Data follows: " + JSON.stringify(data),
+        ].join("\n"), reportProvider, plan => Array.isArray(plan?.scenes) && plan.scenes.length === batch.length &&
+          plan.scenes.every(item => typeof item?.scene === "string" && item.scene.trim().length >= 160), storyboardSchema(batch.length));
+      } catch (error) {
+        if (!(error instanceof PlannerUnavailableError)) throw error;
+        // Stop calling providers that are down or out of quota; finish the storyboard locally.
+        logFallback("Storyboard", error);
+        useLocal = true;
+      }
+    }
 
-  // Up to about 90 seconds: write and storyboard in a single call.
-  if (seconds <= 90) {
-    const sceneCount = Math.min(12, Math.max(3, Math.round(seconds / 8)));
-    onProgress?.({ step: "storyboard", done: 0, total: sceneCount });
-    const prompt = `You are writing and storyboarding an English video for Clipora.
-Visual style: ${STYLES[style] || STYLES["stickman-animation"]}
-Compose natively for ${ratio}. Pick one topic-specific palette for this video and vary the shot and lighting as the narrative changes. Keep captions out of the artwork.
-Write ${sceneCount - 1} to ${sceneCount + 1} spoken scenes with about ${words} words of narration in total, so the video runs about ${seconds} seconds. Open on a concrete surprising detail, a specific moment or an immediate unanswered question. Vary the narrative structure with the topic, develop it with specific details, and deliver a payoff. Use natural spoken English. Avoid recycled catchphrases, filler, and unsupported factual claims.
-${OUTPUT_FORMAT}
-Data follows:
-${JSON.stringify({ topic, avoidRecentOpenings: openingExamples })}`;
-    const result = await askPlanner(prompt, plan => toScenes(checkPlan(plan, { min: sceneCount - 1, max: sceneCount + 1 }), null, style));
-    return { provider: result.provider, scenes: result.value };
+    if (result) {
+      if (!palette && typeof result.palette === "string") palette = result.palette.trim();
+      for (const [id, description] of Object.entries(result.characters || {})) {
+        if (!profiles.has(id) && typeof description === "string") profiles.set(id, description);
+      }
+    }
+    for (const [index, line] of batch.entries()) {
+      const item = result?.scenes[index];
+      let shot;
+      if (item) {
+        const characters = (Array.isArray(item.characterIds) ? item.characterIds : [])
+          .filter(id => profiles.has(id)).map(id => id + ": " + profiles.get(id)).join("; ");
+        shot = {
+          title: String(item.title || "Scene " + (scenes.length + 1)),
+          imagePrompt: item.scene.trim(),
+          camera: typeof item.camera === "string" ? item.camera : "",
+          palette,
+          characters,
+          moment: item.moment,
+        };
+      } else {
+        reportProvider(LOCAL_PROVIDER);
+        shot = buildLocalScene({ line, index: scenes.length, topic, style });
+        if (!palette) palette = shot.palette;
+        shot.palette = palette;
+        if (profiles.size) shot.characters = [...profiles].map(([id, text]) => id + ": " + text).join("; ");
+      }
+      scenes.push({
+        id: randomUUID(),
+        title: shot.title.slice(0, 80),
+        narration: line,
+        caption: "",
+        duration: Math.min(4, Math.max(1, Number((wordCount(line) / WORDS_PER_SECOND).toFixed(2)))),
+        imagePrompt: shot.imagePrompt.slice(0, 1200),
+        visual: { camera: shot.camera, palette: shot.palette, characters: shot.characters },
+        imageUrl: "",
+        audioUrl: "",
+        bgPreset: style === "dark-cartoon" ? "city" : "paper",
+        bgMotion: "push",
+        moment: sanitizeMoment(shot.moment),
+        character: { x: 50, y: 79, scale: 100, action: "idle", expression: "neutral", walkToX: 72 },
+      });
+    }
+    onProgress({ step: "storyboard", done: scenes.length, total: beats.length });
   }
-
-  // Longer videos: write the full script first, then storyboard it in batches.
-  onProgress?.({ step: "script", done: 0, total: 1 });
-  const written = await writeScript({ topic, words, openingExamples });
-  const beats = splitScript(written.value, beatLimits(words));
-  const storyboard = await storyboardBeats({ beats, topic, style, ratio, onProgress });
-  return { provider: written.provider, scenes: storyboard.scenes };
+  return { provider: [...providerNames].join(" / "), scenes: assembleMotion(scenes) };
 }

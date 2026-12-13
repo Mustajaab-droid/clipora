@@ -30,12 +30,7 @@ export const BG_PRESETS = [
   { id: "paper", label: "Minimal Paper", gradient: "linear-gradient(180deg, #f8fafc 0%, #f1f5f9 65%, #cbd5e1 100%)", floor: "#94a3b8" },
 ];
 
-export const BG_MOTIONS = [
-  { id: "none", label: "Static" },
-  { id: "pan-left", label: "Pan Left" },
-  { id: "pan-right", label: "Pan Right" },
-  { id: "zoom-in", label: "Slow Zoom" },
-];
+export { CAMERA_MOTIONS as BG_MOTIONS } from "./motion";
 
 export function createScene(overrides = {}) {
   const characterOverrides = overrides.character || {};
@@ -47,7 +42,8 @@ export function createScene(overrides = {}) {
     narration: overrides.narration ?? "",
     imagePrompt: overrides.imagePrompt ?? "Minimalist atmospheric scene backdrop, clean framing",
     bgPreset: overrides.bgPreset || "mars",
-    bgMotion: overrides.bgMotion || "none",
+    bgMotion: overrides.bgMotion || "push",
+    moment: overrides.moment || { kind: "none", label: "", value: "" },
     character: {
       x: characterOverrides.x ?? 50,
       y: characterOverrides.y ?? 79,
@@ -79,7 +75,7 @@ export function buildStarterScenes(topic, count = 3) {
       narration: "Every clue pointed in one direction, until the signal changed.",
       imagePrompt: `Dramatic mid-shot with subtle lighting contrast for ${cleanTopic}`,
       bgPreset: "city",
-      bgMotion: "pan-left",
+      bgMotion: "slide-left",
       character: { x: 38, y: 80, scale: 100, action: "walk", expression: "focused", walkToX: 66 },
     },
     {
@@ -99,7 +95,7 @@ export function buildStarterScenes(topic, count = 3) {
       narration: "Most people miss this detail on their first watch.",
       imagePrompt: `Clean high-contrast explainer backdrop for ${cleanTopic}`,
       bgPreset: "space",
-      bgMotion: "pan-right",
+      bgMotion: "slide-right",
       character: { x: 50, y: 80, scale: 102, action: "think", expression: "focused" },
     },
     {

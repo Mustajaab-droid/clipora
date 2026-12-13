@@ -5,7 +5,11 @@ const SAFE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const ACTIONS = ["idle", "nod", "wave", "point", "walk", "think", "excited", "react"];
 const EXPRESSIONS = ["neutral", "happy", "surprised", "focused"];
 const BG_PRESETS = ["mars", "city", "studio", "meadow", "space", "paper"];
-const BG_MOTIONS = ["none", "pan-left", "pan-right", "zoom-in"];
+// Camera motion per scene. push = slow zoom in, pull = slow zoom out, slide = sideways drift,
+// zoom-in = very slow zoom for long shots, none = still (long still shots still get a slight zoom on export).
+export const BG_MOTIONS = ["push", "pull", "slide-left", "slide-right", "zoom-in", "none"];
+const LEGACY_MOTIONS = { "pan-left": "slide-left", "pan-right": "slide-right", "zoom-out": "pull" };
+export const MOMENT_KINDS = ["none", "headline", "stat", "quote"];
 
 export class ValidationError extends Error {
   constructor(message) {
@@ -24,6 +28,16 @@ const optNum = (value, min, max) => {
   return value != null && value !== "" && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
 };
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+export const normalizeMotion = value => pick(LEGACY_MOTIONS[value] || value, BG_MOTIONS, "none");
+
+// Optional motion-graphic card shown over a scene: a headline, a big number or a quote.
+export function sanitizeMoment(moment) {
+  const kind = pick(moment?.kind, MOMENT_KINDS, "none");
+  const value = str(moment?.value, 60).trim();
+  const label = str(moment?.label, 80).trim();
+  if (kind === "none" || !value) return { kind: "none", label: "", value: "" };
+  return { kind, label, value };
+}
 
 // Only same-server media paths are accepted; the renderer re-checks them against the assets folder.
 function mediaUrl(value) {
@@ -50,6 +64,7 @@ export function sanitizeScene(scene, index) {
     ...(scene.imageSource === "generated" || scene.imageSource === "upload" ? { imageSource: scene.imageSource } : {}),
     voiceError: str(scene.voiceError, 500),
     ...(scene.voiceSource === "fish" || scene.voiceSource === "edge" ? { voiceSource: scene.voiceSource } : {}),
+    ...(typeof scene.voiceId === "string" && /^[a-zA-Z0-9_-]{1,60}$/.test(scene.voiceId) ? { voiceId: scene.voiceId } : {}),
     audioDuration: optNum(scene.audioDuration, 0, 660),
     audioStart: optNum(scene.audioStart, 0, 660),
     duration: num(scene.duration, 0.1, 660, 4),
@@ -57,7 +72,8 @@ export function sanitizeScene(scene, index) {
     narration: str(scene.narration, 1500),
     imagePrompt: str(scene.imagePrompt, 1200),
     bgPreset: pick(scene.bgPreset, BG_PRESETS, "mars"),
-    bgMotion: pick(scene.bgMotion, BG_MOTIONS, "none"),
+    bgMotion: normalizeMotion(scene.bgMotion),
+    moment: sanitizeMoment(scene.moment),
     imageUrl: mediaUrl(scene.imageUrl),
     audioUrl: mediaUrl(scene.audioUrl),
     character: {
@@ -76,7 +92,7 @@ export function normalizeProject(payload, existingId) {
   const id = existingId || payload.id || crypto.randomUUID();
   if (!SAFE_ID.test(id)) throw new ValidationError("Invalid project id.");
   if (payload.scenes != null && !Array.isArray(payload.scenes)) throw new ValidationError("Scenes must be a list.");
-  if ((payload.scenes || []).length > 150) throw new ValidationError("A project can have at most 150 scenes.");
+  if ((payload.scenes || []).length > 400) throw new ValidationError("A project can have at most 400 scenes.");
   const recording = payload.recording;
   return {
     id,
@@ -84,6 +100,8 @@ export function normalizeProject(payload, existingId) {
     topic: String(payload.topic || "").trim().slice(0, 500),
     style: payload.style === "dark-cartoon" ? "dark-cartoon" : "stickman-animation",
     aspectRatio: payload.aspectRatio === "16:9" ? "16:9" : "9:16",
+    voice: typeof payload.voice === "string" && /^[a-zA-Z0-9_-]{1,60}$/.test(payload.voice) ? payload.voice : "en-US-AndrewNeural",
+    referenceSceneId: typeof payload.referenceSceneId === "string" && SAFE_ID.test(payload.referenceSceneId) ? payload.referenceSceneId : "",
     recording: recording?.id && SAFE_ID.test(recording.id)
       ? { id: recording.id, duration: num(recording.duration, 0, 660, 0), ...(Number.isFinite(recording.coverage) ? { coverage: num(recording.coverage, 0, 1, 0) } : {}) }
       : null,
@@ -91,7 +109,23 @@ export function normalizeProject(payload, existingId) {
     targetSeconds: optNum(payload.targetSeconds, 15, 600),
     plannerProvider: str(payload.plannerProvider, 40),
     status: pick(payload.status, STATUSES, "draft"),
+    autoMotion: payload.autoMotion === true,
+    renderedAt: typeof payload.renderedAt === "string" && !Number.isNaN(Date.parse(payload.renderedAt)) ? payload.renderedAt.slice(0, 40) : "",
     scenes: (payload.scenes || []).map(sanitizeScene),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+// Upgrades a project read from storage: old camera motion names and scenes without a moment.
+export function upgradeStoredProject(project) {
+  if (!project || !Array.isArray(project.scenes)) return project;
+  return {
+    ...project,
+    autoMotion: project.autoMotion === true,
+    scenes: project.scenes.map(scene => ({
+      ...scene,
+      bgMotion: normalizeMotion(scene.bgMotion),
+      moment: sanitizeMoment(scene.moment),
+    })),
   };
 }

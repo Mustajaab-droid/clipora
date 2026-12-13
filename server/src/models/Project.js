@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { STATUSES } from "../validation/project.js";
+import { BG_MOTIONS, MOMENT_KINDS, STATUSES } from "../validation/project.js";
 
 const CharacterSchema = new mongoose.Schema(
   {
@@ -9,6 +9,16 @@ const CharacterSchema = new mongoose.Schema(
     action: { type: String, default: "idle" },
     expression: { type: String, default: "neutral" },
     walkToX: { type: Number, default: 72, min: 0, max: 100 },
+  },
+  { _id: false }
+);
+
+// Optional motion-graphic card burned into the scene (headline, big number or quote).
+const MomentSchema = new mongoose.Schema(
+  {
+    kind: { type: String, enum: MOMENT_KINDS, default: "none" },
+    label: { type: String, default: "", maxlength: 80 },
+    value: { type: String, default: "", maxlength: 60 },
   },
   { _id: false }
 );
@@ -23,6 +33,7 @@ const SceneSchema = new mongoose.Schema(
     imageSource: { type: String, enum: ["generated", "upload"] },
     voiceError: String,
     voiceSource: { type: String, enum: ["fish", "edge"] },
+    voiceId: String,
     audioDuration: Number,
     audioStart: Number,
     // Recorded-voice cuts can be as short as 0.1 s and a scene can hold up to the 11-minute recording.
@@ -31,7 +42,8 @@ const SceneSchema = new mongoose.Schema(
     narration: { type: String, default: "" },
     imagePrompt: { type: String, default: "" },
     bgPreset: { type: String, default: "mars" },
-    bgMotion: { type: String, default: "none" },
+    bgMotion: { type: String, enum: BG_MOTIONS, default: "push" },
+    moment: { type: MomentSchema, default: () => ({}) },
     imageUrl: { type: String, default: "" },
     audioUrl: { type: String, default: "" },
     character: { type: CharacterSchema, default: () => ({}) },
@@ -42,15 +54,22 @@ const SceneSchema = new mongoose.Schema(
 const ProjectSchema = new mongoose.Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
+    // Owner. Every API query is scoped to the logged-in user's id.
+    userId: { type: String, index: true },
     title: { type: String, required: true, trim: true, maxlength: 80 },
     topic: { type: String, required: true, trim: true, maxlength: 500 },
     style: { type: String, default: "stickman-animation" },
     aspectRatio: { type: String, enum: ["9:16", "16:9"], default: "9:16" },
+    voice: { type: String, default: "en-US-AndrewNeural" },
+    referenceSceneId: { type: String, default: "" },
     recording: { id: String, duration: Number, coverage: Number },
     sourceScript: String,
     targetSeconds: Number,
     plannerProvider: String,
     status: { type: String, enum: STATUSES, default: "draft" },
+    // When on, the editor alternates push/pull camera motion across scenes automatically.
+    autoMotion: { type: Boolean, default: false },
+    renderedAt: { type: String, default: "" },
     scenes: { type: [SceneSchema], default: [] },
   },
   { timestamps: true }

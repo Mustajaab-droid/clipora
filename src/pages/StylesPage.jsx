@@ -1,29 +1,8 @@
-import React, { useState } from "react";
-import { STICKMAN_ACTIONS, STICKMAN_EXPRESSIONS, createScene } from "../data/schema";
+import React from "react";
 import { VIDEO_STYLES } from "../data/styles";
-import { IconArrowRight, IconPause, IconPlay } from "../components/Icons";
-import { StagePreview } from "../components/StagePreview";
+import { IconArrowRight } from "../components/Icons";
 
 export function StylesPage() {
-  const [action, setAction] = useState("point");
-  const [expression, setExpression] = useState("happy");
-  const [playing, setPlaying] = useState(true);
-
-  const liveScene = createScene({
-    title: "Interactive Rig Tester",
-    caption: `Action: ${action} · Expression: ${expression}`,
-    bgPreset: "mars",
-    bgMotion: "none",
-    character: {
-      x: 50,
-      y: 80,
-      scale: 112,
-      action,
-      expression,
-      walkToX: 72,
-    },
-  });
-
   return (
     <main className="container page-wrap">
       <div className="page-header">
@@ -32,7 +11,7 @@ export function StylesPage() {
           <h1 className="page-title">Two styles. Endless stories.</h1>
           <p className="page-subtitle">
             Clipora is built around two signature visual styles: Stickman Animation and Dark Cartoon.
-            Watch sample clips below or test the live Stickman rig.
+            Watch sample clips below and pick one for your next project.
           </p>
         </div>
         <a href="#/create" className="btn-primary">
@@ -84,68 +63,6 @@ export function StylesPage() {
           </section>
         ))}
       </div>
-
-      {/* Interactive Stickman Rig Playground */}
-      <section className="section-block">
-        <div className="style-playground">
-          <div className="playground-stage">
-            <StagePreview scene={liveScene} playing={playing} />
-            <button
-              type="button"
-              className="btn-secondary btn-sm playground-play-btn"
-              onClick={() => setPlaying((p) => !p)}
-            >
-              {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
-              <span>{playing ? "Pause animation" : "Play animation"}</span>
-            </button>
-          </div>
-
-          <div className="playground-controls">
-            <div className="playground-badge-row">
-              <span className="pill-badge pill-emerald">Interactive Rig</span>
-              <span className="pill-badge">9:16 Vertical</span>
-              <span className="pill-badge">Feet-Anchored</span>
-            </div>
-            <h2>Test the Stickman Animation Rig</h2>
-            <p>
-              Head, torso, arms, and legs animate independently from scene data. Click any action or
-              expression to preview how your character behaves in the editor.
-            </p>
-
-            <div className="control-group">
-              <span className="control-label">Character Actions</span>
-              <div className="chip-grid">
-                {STICKMAN_ACTIONS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`chip-btn ${action === item.id ? "is-active" : ""}`}
-                    onClick={() => setAction(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="control-group">
-              <span className="control-label">Expressions</span>
-              <div className="chip-grid">
-                {STICKMAN_EXPRESSIONS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`chip-btn ${expression === item.id ? "is-active" : ""}`}
-                    onClick={() => setExpression(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
   );
 }

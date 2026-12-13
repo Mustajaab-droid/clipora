@@ -1,8 +1,7 @@
-import { createDemoProject } from "../data/showcase";
-
-const PROJECTS_KEY = "clipora.projects";
+// Browser copy of the logged-in user's projects (one list per account) and the theme.
+// The server is the source of truth; this copy makes pages instant and keeps edits while offline.
 const THEME_KEY = "clipora.theme";
-const SEEDED_KEY = "clipora.seeded";
+const projectsKey = userId => `clipora.projects.${userId}`;
 
 export function readTheme() {
   try {
@@ -20,26 +19,18 @@ export function writeTheme(theme) {
   }
 }
 
-export function readProjects() {
+export function readProjects(userId) {
+  if (!userId) return [];
   try {
-    const raw = localStorage.getItem(PROJECTS_KEY);
-    if (!raw) {
-      if (!localStorage.getItem(SEEDED_KEY)) {
-        const demo = [createDemoProject()];
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(demo));
-        localStorage.setItem(SEEDED_KEY, "1");
-        return demo;
-      }
-      return [];
-    }
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(localStorage.getItem(projectsKey(userId)) || "[]");
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-export function writeProjects(projects) {
-  localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+// Throws when storage is full, so the caller can warn the user.
+export function writeProjects(userId, projects) {
+  if (userId) localStorage.setItem(projectsKey(userId), JSON.stringify(projects));
   return projects;
 }

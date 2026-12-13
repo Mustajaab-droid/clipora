@@ -1,26 +1,121 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  FAQ_ITEMS,
-  HERO_CAROUSEL_ITEMS,
-  MARQUEE_TEMPLATES,
-  STORYBOARD_SCENES,
-} from "../data/showcase";
+import { FAQ_ITEMS, HERO_CAROUSEL_ITEMS, MARQUEE_TEMPLATES } from "../data/showcase";
 import { VIDEO_STYLES } from "../data/styles";
-import { createScene } from "../data/schema";
-import {
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconPause,
-  IconPlay,
-} from "../components/Icons";
+import { motionLabel } from "../data/motion";
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconPause, IconPlay } from "../components/Icons";
 import { StagePreview } from "../components/StagePreview";
 
-export function LandingPage() {
+const SHOT_SECONDS = 3.6;
+
+// Animatic beats for the style tabs: real sample frames with alternating push / pull camera.
+const STYLE_BEATS = {
+  "stickman-animation": [
+    { image: "/videos/stickman-internet-down.webp", narration: "The Wi-Fi drops at two in the morning.", moment: { kind: "headline", value: "When the Wi-Fi drops", label: "Stickman explainer" } },
+    { image: "/videos/stickman-door.webp", narration: "One door, standing alone in the desert.", moment: { kind: "none" } },
+    { image: "/videos/stickman-shortcut.webp", narration: "The shortcut saved exactly zero minutes.", moment: { kind: "stat", value: "0 min", label: "saved by the shortcut" } },
+    { image: "/videos/painted-lighthouse.webp", narration: "And the lighthouse kept its light on.", moment: { kind: "none" } },
+  ],
+  "dark-cartoon": [
+    { image: "/videos/creepy-neighbor.webp", narration: "The lights next door never turn off.", moment: { kind: "headline", value: "The neighbor across the street", label: "Dark cartoon" } },
+    { image: "/videos/babysitter.webp", narration: "At midnight, the baby monitor whispered back.", moment: { kind: "quote", value: "Don't open the door", label: "The monitor" } },
+    { image: "/videos/creepy-cartoon-916.jpg", narration: "Nobody on the street remembers moving in.", moment: { kind: "none" } },
+  ],
+};
+
+const WORKFLOW = [
+  { step: "01", title: "Topic", text: "Type an idea or paste a script. Groq or Gemini writes it; the built-in planner steps in if both are busy." },
+  { step: "02", title: "Locked cast and beats", text: "The story is cut into 3–4 second beats, and one character description is locked across every shot." },
+  { step: "03", title: "Voice and camera", text: "Pick a free Edge voice for the whole project. Auto-motion alternates push and pull; add stat or quote cards." },
+  { step: "04", title: "Export MP4", text: "FFmpeg renders the voiceover, subtitles, camera motion and cards on your machine. No paid APIs." },
+];
+
+function StyleTabs({ startHref }) {
+  const [active, setActive] = useState(VIDEO_STYLES[0].id);
+  const [beat, setBeat] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const tabRefs = useRef({});
+  const style = VIDEO_STYLES.find(item => item.id === active);
+  const beats = STYLE_BEATS[active];
+  const current = beats[beat % beats.length];
+  const motion = beat % 2 === 0 ? "push" : "pull";
+
+  useEffect(() => {
+    if (paused) return undefined;
+    const timer = setInterval(() => setBeat(value => value + 1), SHOT_SECONDS * 1000);
+    return () => clearInterval(timer);
+  }, [paused, active]);
+
+  function select(id) {
+    setActive(id);
+    setBeat(0);
+  }
+
+  function onKeyDown(event) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const index = VIDEO_STYLES.findIndex(item => item.id === active);
+    const next = VIDEO_STYLES[(index + (event.key === "ArrowRight" ? 1 : -1) + VIDEO_STYLES.length) % VIDEO_STYLES.length];
+    select(next.id);
+    tabRefs.current[next.id]?.focus();
+  }
+
+  return (
+    <section className="container section-block" aria-labelledby="styles-heading">
+      <div className="section-head-left">
+        <span className="section-label">Styles</span>
+        <h2 className="section-heading" id="styles-heading">Two looks, one fast animatic pace</h2>
+        <p className="section-sub">Every shot holds for 3–4 seconds while the camera pushes in or pulls out, the same way the exported MP4 moves.</p>
+      </div>
+
+      <div className="style-tabs" role="tablist" aria-label="Video styles" onKeyDown={onKeyDown}>
+        {VIDEO_STYLES.map(item => (
+          <button key={item.id} type="button" role="tab" id={`tab-${item.id}`} aria-controls="style-panel"
+            aria-selected={active === item.id} tabIndex={active === item.id ? 0 : -1}
+            ref={node => { tabRefs.current[item.id] = node; }}
+            className={`style-tab ${active === item.id ? "is-active" : ""}`} onClick={() => select(item.id)}>
+            {item.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="style-panel" role="tabpanel" id="style-panel" aria-labelledby={`tab-${active}`}>
+        <div className="style-panel-copy">
+          <h3>{style.name}</h3>
+          <p>{style.summary}</p>
+          <ul className="style-highlights">
+            {style.highlights.map(item => <li key={item}>{item}</li>)}
+          </ul>
+          <div className="style-panel-meta">
+            <span className="frame-meta">Shot {(beat % beats.length) + 1} of {beats.length} · {motionLabel(motion)} · {SHOT_SECONDS}s</span>
+          </div>
+          <a href={startHref} className="btn-secondary btn-sm">Start a {style.name.toLowerCase()} video</a>
+        </div>
+
+        <div className="style-panel-stage">
+          <StagePreview
+            key={`${active}-${beat}`}
+            scene={{ id: `${active}-${beat}`, imageUrl: current.image, bgMotion: motion, duration: SHOT_SECONDS, moment: current.moment }}
+            camera
+            playing
+            illustrationOnly
+            aspectRatio="9:16"
+            subtitle={current.narration}
+          />
+          <button type="button" className="stage-hud-play style-panel-toggle" onClick={() => setPaused(value => !value)}
+            aria-label={paused ? "Play the style preview" : "Pause the style preview"}>
+            {paused ? <IconPlay size={14} /> : <IconPause size={14} />}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingPage({ loggedIn = false }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [openFaq, setOpenFaq] = useState(0);
   const heroVideoRef = useRef(null);
+  const startHref = loggedIn ? "#/create" : "#/signup?next=%2Fcreate";
 
   const total = HERO_CAROUSEL_ITEMS.length;
   const activeItem = HERO_CAROUSEL_ITEMS[activeIndex];
@@ -28,50 +123,30 @@ export function LandingPage() {
   useEffect(() => {
     const el = heroVideoRef.current;
     if (!el) return;
-    if (playing) {
-      el.play().catch(() => {});
-    } else {
-      el.pause();
-    }
+    if (playing) el.play().catch(() => {});
+    else el.pause();
   }, [activeIndex, playing]);
-
-  function prevSlide() {
-    setActiveIndex((i) => (i - 1 + total) % total);
-  }
-
-  function nextSlide() {
-    setActiveIndex((i) => (i + 1) % total);
-  }
 
   return (
     <main className="landing-page">
-      {/* 1. Asymmetric Split Hero */}
       <section className="hero-split container">
         <div className="hero-split-copy">
-          <span className="frame-meta">9:16 &amp; 16:9 · Stickman Animation &amp; Dark Cartoon</span>
-
+          <span className="frame-meta">9:16 and 16:9 · Stickman animation and dark cartoon</span>
           <h1 className="hero-title">
             Faceless shorts,
             <br />
-            staged scene by scene
+            staged beat by beat
           </h1>
-
           <p className="hero-subtitle">
-            Turn an English topic into a Stickman Animation or Dark Cartoon short. Reposition characters,
-            edit captions and timing, and preview in 9:16 before export.
+            Turn a topic into a narrated animatic with a locked cast, 3–4 second shots and subtle camera motion.
+            Review every shot, then export an MP4 rendered on your own machine.
           </p>
-
           <div className="hero-ctas">
-            <a href="#/create" className="btn-primary btn-lg">
-              Start a project
-            </a>
-            <a href="#/styles" className="btn-secondary btn-lg">
-              Browse styles
-            </a>
+            <a href={startHref} className="btn-primary btn-lg">{loggedIn ? "Start a project" : "Create a free account"}</a>
+            <a href={loggedIn ? "#/projects" : "#/login"} className="btn-secondary btn-lg">{loggedIn ? "Open projects" : "Log in"}</a>
           </div>
         </div>
 
-        {/* Hero Product Moment: Live 9:16 Clip Stage */}
         <div className="hero-stage-panel">
           <div className="hero-stage-frame">
             <video
@@ -88,177 +163,55 @@ export function LandingPage() {
             />
             <div className="hero-stage-hud">
               <span className="stage-hud-tag">{activeItem.label}</span>
-              <button
-                type="button"
-                className="stage-hud-play"
-                onClick={() => setPlaying((p) => !p)}
-                aria-label={playing ? "Pause preview" : "Play preview"}
-              >
+              <button type="button" className="stage-hud-play" onClick={() => setPlaying((p) => !p)}
+                aria-label={playing ? "Pause preview" : "Play preview"}>
                 {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
               </button>
             </div>
           </div>
-
           <div className="hero-stage-bar">
-            <button type="button" className="circle-nav-btn" onClick={prevSlide} aria-label="Previous clip">
+            <button type="button" className="circle-nav-btn" onClick={() => setActiveIndex((i) => (i - 1 + total) % total)} aria-label="Previous clip">
               <IconChevronLeft size={16} />
             </button>
             <div className="hero-stage-caption">
-              <span className="stage-index-mono">
-                {String(activeIndex + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
-              </span>
+              <span className="stage-index-mono">{String(activeIndex + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</span>
               <strong>{activeItem.title}</strong>
             </div>
-            <button type="button" className="circle-nav-btn" onClick={nextSlide} aria-label="Next clip">
+            <button type="button" className="circle-nav-btn" onClick={() => setActiveIndex((i) => (i + 1) % total)} aria-label="Next clip">
               <IconChevronRight size={16} />
             </button>
           </div>
         </div>
       </section>
 
-      {/* 2. Two Signature Styles */}
-      <section className="container section-block">
+      <StyleTabs startHref={startHref} />
+
+      <section className="container section-block" aria-labelledby="workflow-heading">
         <div className="section-head-left">
-          <span className="section-label">Visual styles</span>
-          <h2 className="section-heading">Stickman Animation and Dark Cartoon</h2>
-          <p className="section-sub">
-            Two distinct looks built for vertical storytelling — code-driven Stickman motion or
-            atmospheric Dark Cartoon suspense.
-          </p>
+          <span className="section-label">Workflow</span>
+          <h2 className="section-heading" id="workflow-heading">From one topic to a finished MP4</h2>
         </div>
-
-        <div className="two-styles-grid">
-          {VIDEO_STYLES.map((style) => (
-            <article key={style.id} className="style-showcase-card">
-              <div className="style-showcase-copy">
-                <span className="frame-meta">{style.aspectRatios.join(" · ")}</span>
-                <h3>{style.name}</h3>
-                <p>{style.summary}</p>
-                <ul className="style-highlights">
-                  {style.highlights.map((h) => (
-                    <li key={h}>{h}</li>
-                  ))}
-                </ul>
-                <a href="#/create" className="btn-secondary btn-sm">
-                  Use {style.name}
-                </a>
-              </div>
-
-              <div className="style-showcase-video-wrap">
-                <video
-                  src={style.previewVideo}
-                  poster={style.previewPoster}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="style-showcase-video"
-                />
-              </div>
-            </article>
+        <ol className="workflow-strip">
+          {WORKFLOW.map(item => (
+            <li key={item.step} className="workflow-step">
+              <span className="workflow-num">{item.step}</span>
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
 
-      {/* 3. 3-Step Workflow Storyboard */}
-      <section className="container section-block">
-        <div className="storyboard-shell">
-          <div className="storyboard-copy">
-            <span className="section-label">Workflow</span>
-            <h2 className="section-heading">From one topic to a staged storyboard</h2>
-
-            <ol className="step-list">
-              <li>
-                <span className="step-num">01</span>
-                <div>
-                  <h3>Scaffold scenes from an English topic</h3>
-                  <p>Pick Stickman Animation or Dark Cartoon and generate editable scene cards.</p>
-                </div>
-              </li>
-              <li>
-                <span className="step-num">02</span>
-                <div>
-                  <h3>Direct position, scale, and actions</h3>
-                  <p>Drag the Stickman across the 9:16 stage with feet anchored as you resize.</p>
-                </div>
-              </li>
-              <li>
-                <span className="step-num">03</span>
-                <div>
-                  <h3>Preview playback and export scene JSON</h3>
-                  <p>Play the full sequence live and save directly to your Express project library.</p>
-                </div>
-              </li>
-            </ol>
-
-            <a href="#/create" className="btn-primary">
-              Build your first story
-            </a>
-          </div>
-
-          <div className="storyboard-mockup">
-            <div className="mockup-header">
-              <div>
-                <span className="mockup-kicker">Storyboard preview</span>
-                <h4>The First Night on Mars</h4>
-              </div>
-              <span className="mockup-pill">3 scenes · 13s</span>
-            </div>
-
-            <div className="mockup-prompt">
-              “A lone explorer hears an unexpected radio signal during the first night on Mars.”
-            </div>
-
-            <div className="mockup-scenes-row">
-              {STORYBOARD_SCENES.map((sc) => (
-                <div key={sc.step} className="mockup-scene-card">
-                  <StagePreview
-                    scene={createScene({
-                      caption: sc.caption,
-                      bgPreset: sc.bgPreset,
-                      character: { x: 50, y: 82, scale: 105, action: sc.action, expression: "happy" },
-                    })}
-                    playing
-                    compact
-                  />
-                  <div className="mockup-scene-meta">
-                    <span>{sc.step}</span>
-                    <strong>{sc.label}</strong>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mockup-chips">
-              <span>Reusable Vector Rig</span>
-              <span>Scene Motion</span>
-              <span>Captions &amp; Timing</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Widescreen 16:9 Clips */}
       <section className="container section-block">
         <div className="section-head-left">
-          <span className="section-label">16:9 templates</span>
+          <span className="section-label">16:9</span>
           <h2 className="section-heading">Widescreen clips for YouTube</h2>
         </div>
-
         <div className="wide-clips-grid">
           {MARQUEE_TEMPLATES.map((tpl) => (
-            <a key={tpl.title} href="#/create" className="wide-clip-card">
+            <a key={tpl.title} href={startHref} className="wide-clip-card">
               <div className="wide-clip-media">
-                <video
-                  src={tpl.video}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="marquee-video-el"
-                />
+                <video src={tpl.video} autoPlay muted loop playsInline preload="metadata" className="marquee-video-el" />
               </div>
               <div className="wide-clip-meta">
                 <strong>{tpl.title}</strong>
@@ -269,24 +222,17 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 5. FAQ Accordion */}
       <section className="container section-block faq-section">
         <div className="section-head-left">
           <span className="section-label">Questions</span>
-          <h2 className="section-heading">Before you start a project</h2>
+          <h2 className="section-heading">Before you start</h2>
         </div>
-
         <div className="faq-box">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openFaq === idx;
             return (
               <div key={item.q} className={`faq-item ${isOpen ? "is-open" : ""}`}>
-                <button
-                  type="button"
-                  className="faq-trigger"
-                  onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                  aria-expanded={isOpen}
-                >
+                <button type="button" className="faq-trigger" onClick={() => setOpenFaq(isOpen ? -1 : idx)} aria-expanded={isOpen}>
                   <span>{item.q}</span>
                   <IconChevronDown size={18} />
                 </button>
@@ -297,19 +243,14 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 6. Quiet Bottom CTA */}
       <section className="container section-block">
         <div className="cta-banner">
           <div className="cta-banner-inner">
             <h2>Ready to stage your next short</h2>
-            <p>Start with Stickman Animation or Dark Cartoon in the scene editor.</p>
+            <p>Free to run: Groq or Gemini, Cloudflare Workers AI, Edge voices and FFmpeg.</p>
             <div className="hero-ctas">
-              <a href="#/create" className="btn-primary btn-lg">
-                Start a project
-              </a>
-              <a href="#/projects" className="btn-secondary btn-lg">
-                Open projects
-              </a>
+              <a href={startHref} className="btn-primary btn-lg">{loggedIn ? "Start a project" : "Create a free account"}</a>
+              <a href="#/styles" className="btn-secondary btn-lg">Browse styles</a>
             </div>
           </div>
         </div>

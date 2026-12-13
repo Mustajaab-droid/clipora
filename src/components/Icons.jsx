@@ -175,3 +175,27 @@ export function IconSkipForward({ size = 16 }) {
 export function IconMic({ size = 15 }) {
   return strokeIcon(size, <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4" /></>);
 }
+
+export function IconCheck({ size = 14 }) {
+  return strokeIcon(size, <path d="M20 6L9 17l-5-5" />);
+}
+
+export function IconAlert({ size = 14 }) {
+  return strokeIcon(size, <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></>);
+}
+
+export function IconSearch({ size = 15 }) {
+  return strokeIcon(size, <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>);
+}
+
+export function IconCamera({ size = 15 }) {
+  return strokeIcon(size, <><path d="M3 7h3l2-3h8l2 3h3v13H3z" /><circle cx="12" cy="13" r="4" /></>);
+}
+
+export function IconLogout({ size = 15 }) {
+  return strokeIcon(size, <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5M21 12H9" /></>);
+}
+
+export function IconEye({ size = 15 }) {
+  return strokeIcon(size, <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>);
+}

@@ -2,6 +2,9 @@
 
 Animated faceless shorts studio. MERN stack: React 19 + Vite 7 frontend, Express + MongoDB API, FFmpeg rendering.
 
+Runs on a $0 stack: Groq or Gemini 2.5 Flash free tiers (with a built-in planner when both are unavailable),
+Cloudflare Workers AI free images, free Edge TTS voices, and local FFmpeg. No paid API and no Colab.
+
 ## Requirements
 
 - Node.js 20 or newer (npm is the package manager for both frontend and server)
@@ -45,7 +48,7 @@ cp server/.env.example server/.env   # fill in API keys
 docker compose up --build
 ```
 
-Open http://localhost:5000. Compose starts MongoDB and the app, and keeps projects, assets and rendered videos in named volumes. The image includes FFmpeg, a caption font and Faster Whisper. Build with `--build-arg INSTALL_WHISPER=false` for a smaller image without automatic alignment.
+Open http://localhost:5000 and create an account. Compose starts MongoDB and the app, and keeps projects, assets and rendered videos in named volumes. The image includes FFmpeg, a caption font and Faster Whisper. Build with `--build-arg INSTALL_WHISPER=false` for a smaller image without automatic alignment.
 
 ### Without Docker
 
@@ -55,7 +58,7 @@ cd server && npm ci --omit=dev
 NODE_ENV=production node src/index.js
 ```
 
-Set `MONGODB_URI`, `FFMPEG_PATH` (Linux) and `TRUST_PROXY=1` when behind a reverse proxy.
+Set `MONGODB_URI`, `JWT_SECRET`, `FFMPEG_PATH` (Linux) and `TRUST_PROXY=1` when behind a reverse proxy.
 
 ### CI
 
@@ -63,26 +66,41 @@ Set `MONGODB_URI`, `FFMPEG_PATH` (Linux) and `TRUST_PROXY=1` when behind a rever
 
 ## Configuration
 
-See `server/.env.example`. Storyboard providers are tried in order **Groq → Colab Qwen → Gemini**; configure at least one. For scene images, Cloudflare Workers AI is used when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set; otherwise Pollinations, then Hugging Face.
+See `server/.env.example`. Everything works without keys (the built-in planner writes scripts and you can upload scene images), but the free keys make it much better:
 
-Images are generated natively in the project ratio (1280×720 for 16:9, 720×1280 for 9:16) with Cloudflare's FLUX.2 [klein] 4B model (`CLOUDFLARE_IMAGE_MODEL`). If a provider ever returns another shape, or you upload an image with a different shape, the whole picture is kept and centred on a blurred fill instead of being cropped.
-
-Voiceovers use Fish Audio when `FISH_AUDIO_API_KEY` is set (model `FISH_AUDIO_MODEL`, default `s3-pro-free`; optional voice `FISH_AUDIO_VOICE_ID`), otherwise the free Edge TTS voice. `GET /api/health` shows which one is active. After switching provider, **Generate media** remakes the voiceovers that were made by the other provider, so a video never mixes voices.
-
-The Colab Qwen worker (`colab/Clipora_Qwen_Worker.ipynb`) prints a tunnel URL and a secret; set them as `COLAB_LLM_URL` and `COLAB_LLM_SECRET`.
+- **Scripts and storyboards:** `GROQ_API_KEY` is tried first, then `GEMINI_API_KEY` (`gemini-2.5-flash`). If both are missing, rate limited (429), busy (503), slow or return bad JSON, Clipora's built-in planner writes the draft so planning never dead-ends. `GET /api/health` lists the active planners.
+- **Scene images:** Cloudflare Workers AI when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set (free daily allowance of 10,000 Neurons); otherwise `HF_TOKEN` or Pollinations. Images are generated natively in the project ratio (1280×720 or 720×1280). Any other shape is centred on a blurred fill instead of being cropped.
+- **Voiceover:** free Microsoft Edge neural voices. The voice is picked (male or female, with a preview) when creating the project and locked for every scene; changing it in the editor toolbar re-records scenes made with another voice on the next **Generate media**.
+- **Accounts:** set `JWT_SECRET` in production. Without it a random secret is created once in the data folder.
 
 Never commit or share `server/.env`.
+
+## Accounts
+
+`/projects`, `/create` and `/editor/:id` need a login (`#/login`, `#/signup`). The landing page and `#/styles` stay public.
+
+- API: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`. Passwords are hashed with bcrypt; the browser sends `Authorization: Bearer <token>`.
+- Every project belongs to one user. `/api/projects`, `/api/ai` (except the public `GET /api/ai/voices` and `POST /api/ai/voice-preview`) and `/api/render` only see the logged-in user's projects. Another user's project answers 404.
+- Projects saved before accounts existed are assigned to the first account created on the server.
+- Media files under `/assets` and `/rendered` are served by unguessable project IDs, so `<img>` and `<video>` tags work without a token.
 
 ## Using Clipora
 
 Create a project from a topic or paste an English script.
 
-- **From a topic:** choose a video length (1, 5 or 10 minutes, or a custom length from 15 seconds to 10 minutes). Videos up to 90 seconds are written and storyboarded in one step. Longer videos are written first at the target word count (about 150 words per minute) and then storyboarded in batches that reuse the same palette and characters.
+- **From a topic:** choose a video length (30 seconds, 1, 5 or 10 minutes, or a custom length from 15 seconds to 10 minutes). The script is written first at the target word count (about 150 words per minute); you review it, then it is storyboarded in batches that reuse the same palette and characters.
 - **Pasted script:** up to 10,000 characters. The script sets the length.
 
 The final length follows the voiceover. With your own recording, the video follows the recording.
 
-In the editor, review the narration and visuals, then select **Generate media** to create every scene image and voiceover (progress is shown in the toolbar). **Export** renders an MP4 in the background in the project's aspect ratio, timed to the voiceover of each scene.
+Scripts are cut into fast animatic beats of 8–13 spoken words (about 3–4 seconds each). The storyboard locks one description per character and reuses it in every shot.
+
+In the editor (one studio toolbar, three panes: scenes, preview, inspector):
+
+- **Auto-motion** alternates push and pull camera moves across all shots. Pick a motion for one shot (push, pull, slide left, slide right, slow zoom, still) and Auto-motion turns off so your choices are kept. Still shots of 5 seconds or more get a slight zoom on export.
+- **Moment overlay** adds a headline, stat or quote card to a shot. The preview shows it exactly where the export burns it in.
+- **Generate media** creates every missing image and voiceover (progress is shown in the toolbar). The save badge shows *Saving…*, *Saved* or *Not saved · Retry*.
+- **Export** renders an MP4 in the background (1080×1920 or 1920×1080) with the voiceover, subtitles, camera motion and moment cards.
 
 ### Recorded voiceovers
 
@@ -92,22 +110,25 @@ The first scene starts at zero and later scenes start at the matched spoken beat
 
 ## Folder structure
 
-- `src/App.jsx` — Hash routing, theme, and syncing between browser storage and the API.
-- `src/pages/` — Landing, Styles, Projects, Create project, and Editor pages.
-- `src/components/StagePreview.jsx` — Scene preview showing the illustration and caption in 9:16 or 16:9.
+- `src/App.jsx` — Hash routing, login redirects, theme, per-user project cache and the ordered save queue.
+- `src/pages/` — Landing, Styles, Login, Signup, Projects, Create project, and Editor pages.
+- `src/components/StagePreview.jsx` — Scene preview with live camera motion, moment card and subtitles in 9:16 or 16:9.
+- `src/api/http.js` — Fetch wrapper: bearer token, 401 redirect to login, "backend offline" message.
 - `src/components/RecordingControls.jsx` — Voiceover panel: recording upload and scene timestamps.
 - `src/styles/editor.css` — Editor layout (scenes, preview, scene details).
 - `src/api/` — Clients for `/api/projects`, `/api/ai` and `/api/render`.
-- `src/data/` — Scene schema, video styles and showcase content.
-- `src/storage/projects.js` — Browser `localStorage` copy of projects and the theme.
+- `src/data/` — Scene schema, camera motions and moments, video styles, voices and showcase content.
+- `src/storage/projects.js` — Browser `localStorage` copy of each user's projects and the theme.
 - `server/src/index.js` — Express app: CORS, rate limits, static media and the built frontend.
-- `server/src/routes/` — Projects CRUD, AI planning and media generation, background render jobs.
+- `server/src/routes/` — Auth, projects CRUD, AI planning and media generation, background render jobs.
+- `server/src/middleware/auth.js` — `requireAuth` (JWT) and token signing.
 - `server/src/services/` — Script planner, image and voice generation, recording alignment, FFmpeg renderer.
-- `server/src/storage/` — Project repository (MongoDB, with a JSON file fallback for development) and media file cleanup.
+- `server/src/storage/` — Project and user repositories (MongoDB, with JSON file fallbacks for development) and media file cleanup.
 - `server/src/validation/project.js` — Input validation for project data.
 - `server/test/` — Unit and API tests (`node --test`).
 
 ## Extending Clipora
 
-- **Add a video style:** Add an entry to `VIDEO_STYLES` in `src/data/styles.js`, add its prompt to `STYLES` in `server/src/services/scriptPlanner.js`, and allow it in `normalizeProject` (`server/src/validation/project.js`).
-- **Update style prompts:** Edit `STYLES` in `server/src/services/scriptPlanner.js`. Each project uses a story-specific palette and shared character descriptions.
+- **Add a video style:** Add an entry to `VIDEO_STYLES` in `src/data/styles.js`, add its prompt to `styles` in `server/src/services/scriptPlanner.js`, and allow it in `normalizeProject` (`server/src/validation/project.js`).
+- **Update style prompts:** Edit `styles` in `server/src/services/scriptPlanner.js` and `server/src/services/stickmanPrompts.js`. Each project uses a story-specific palette and locked character descriptions.
+- **Add a camera motion:** add it to `BG_MOTIONS` (`server/src/validation/project.js`), `cameraCurve` (`server/src/services/videoRenderer.js`), `CAMERA_MOTIONS` (`src/data/motion.js`) and a matching `@keyframes` in `src/styles/app.css`.

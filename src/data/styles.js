@@ -2,7 +2,7 @@ export const VIDEO_STYLES = [
   {
     id: "stickman-animation",
     name: "Stickman Animation",
-    badge: "v1 Default",
+    badge: "Default",
     status: "active",
     aspectRatios: ["9:16", "16:9"],
     previewVideo: "/videos/stickman-internet-down.mp4",
@@ -24,12 +24,13 @@ export const VIDEO_STYLES = [
         poster: "/videos/painted-lighthouse.webp",
       },
     ],
+    tagline: "Flat ink explainer with a locked stick-figure cast",
     summary:
-      "Expressive stickman storytelling with our reusable vector rig — breathing, blinking, gestures, walking, and clean caption pacing.",
+      "Hand-drawn stick figures on flat, bold-outlined scenery. Built for explainers and history stories told in quick, funny beats.",
     highlights: [
-      "Feet-anchored drag & resize",
-      "8 data-driven character actions",
-      "Ideal for explainers & story hooks",
+      "Same character in every shot",
+      "Fast 3–4 second beats with push and pull camera",
+      "Stat and headline cards for key moments",
     ],
   },
   {
@@ -57,12 +58,13 @@ export const VIDEO_STYLES = [
         poster: "/videos/creepy-cartoon-916.jpg",
       },
     ],
+    tagline: "Moody graphic-novel suspense",
     summary:
-      "Moody, high-contrast illustrated storytelling with dramatic shadows, eerie tension, and viral thriller pacing for Shorts and Reels.",
+      "High-contrast illustrated scenes with directional light and deep shadows. Made for mysteries, twists and late-night stories.",
     highlights: [
-      "Atmospheric dark-cartoon visuals",
-      "Built for mystery, horror & twists",
-      "9:16 vertical & 16:9 widescreen",
+      "Graphic-novel lighting and ink",
+      "Slow push-ins that build tension",
+      "Soft crossfades between shots",
     ],
   },
 ];

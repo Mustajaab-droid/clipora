@@ -1,0 +1,48 @@
+import { getStorageMode } from "../config/db.js";
+import { UserModel } from "../models/User.js";
+import { createJsonStore } from "./fileStore.js";
+
+// Accounts live in MongoDB, or in data/users.json when MongoDB is not configured (development).
+const userStore = createJsonStore("users.json");
+const isMongo = () => getStorageMode() === "mongodb";
+const strip = doc => {
+  if (!doc) return null;
+  const { _id, __v, ...rest } = doc;
+  return rest;
+};
+
+const conflict = () => Object.assign(new Error("An account with this email already exists."), { status: 409 });
+
+// Public shape returned to the browser. Never includes the password hash.
+export function publicUser(user) {
+  return user ? { id: user.id, name: user.name, email: user.email } : null;
+}
+
+export async function findUserByEmail(email) {
+  if (isMongo()) return strip(await UserModel.findOne({ email }).lean());
+  return (await userStore.readAll()).find(user => user.email === email) || null;
+}
+
+export async function findUserById(id) {
+  if (isMongo()) return strip(await UserModel.findOne({ id }).lean());
+  return (await userStore.readAll()).find(user => user.id === id) || null;
+}
+
+// Returns { user, isFirst }. `isFirst` is true for the very first account on this server.
+export async function createUser(user) {
+  const now = new Date().toISOString();
+  if (isMongo()) {
+    const isFirst = (await UserModel.estimatedDocumentCount()) === 0;
+    try {
+      return { user: strip((await UserModel.create(user)).toObject()), isFirst };
+    } catch (error) {
+      if (error.code === 11000) throw conflict();
+      throw error;
+    }
+  }
+  return userStore.update(list => {
+    if (list.some(item => item.email === user.email)) throw conflict();
+    const saved = { ...user, createdAt: now, updatedAt: now };
+    return { list: [...list, saved], result: { user: saved, isFirst: list.length === 0 } };
+  });
+}

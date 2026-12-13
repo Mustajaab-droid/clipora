@@ -1,6 +1,22 @@
 import React, { useRef, useState } from "react";
 import { BG_PRESETS } from "../data/schema";
+import { hasMoment, normalizeMotion, SLOW_ZOOM_SECONDS } from "../data/motion";
 import { StickmanRig } from "./StickmanRig";
+
+// Motion-graphic card drawn over the shot. Mirrors the FFmpeg card in videoRenderer.js.
+export function MomentCard({ moment }) {
+  if (!hasMoment(moment)) return null;
+  const value = String(moment.value).trim();
+  const label = String(moment.label || "").trim();
+  return (
+    <div className={`stage-moment kind-${moment.kind}`} aria-label={`${moment.kind} card`}>
+      {moment.kind === "headline" && label && <span className="stage-moment-label">{label}</span>}
+      <strong className="stage-moment-value">{moment.kind === "quote" ? `“${value.replace(/^["“]|["”]$/g, "")}”` : value}</strong>
+      {moment.kind === "stat" && label && <span className="stage-moment-label">{label}</span>}
+      {moment.kind === "quote" && label && <span className="stage-moment-label">— {label}</span>}
+    </div>
+  );
+}
 
 function SceneScenery({ presetId }) {
   if (presetId === "city") {
@@ -66,7 +82,9 @@ function SceneScenery({ presetId }) {
 }
 
 /**
- * Reusable 9:16 Vertical Stage Preview
+ * Scene preview in 9:16 or 16:9.
+ * `camera` animates the shot's camera motion over its duration (push, pull, slide, slow zoom), the
+ * same curves the exported MP4 uses. `subtitle` shows the narration the way it is burned into the video.
  */
 export function StagePreview({
   scene,
@@ -76,6 +94,9 @@ export function StagePreview({
   compact = false,
   aspectRatio = "9:16",
   className = "",
+  camera = false,
+  subtitle = "",
+  showMoment = true,
 }) {
   const stageRef = useRef(null);
   const dragOffsetRef = useRef(null);
@@ -90,7 +111,9 @@ export function StagePreview({
   };
 
   const preset = BG_PRESETS.find((p) => p.id === scene.bgPreset) || BG_PRESETS[0];
-  const bgMotion = scene.bgMotion || "none";
+  const bgMotion = normalizeMotion(scene.bgMotion);
+  const duration = Math.max(1, Number(scene.duration) || 4);
+  const motionClass = camera ? `motion-${bgMotion}${bgMotion === "none" && duration >= SLOW_ZOOM_SECONDS ? " is-long" : ""}` : "motion-off";
 
   function handlePointerDown(event) {
     if (!onMove || !stageRef.current) return;
@@ -126,14 +149,14 @@ export function StagePreview({
       onPointerUp={handlePointerUp}
     >
       <div
-        className={`stage-backdrop motion-${illustrationOnly ? "none" : bgMotion}`}
-        style={{ background: preset.gradient }}
+        key={camera ? `${scene.id}-${bgMotion}-${duration}` : undefined}
+        className={`stage-backdrop ${motionClass}`}
+        style={{ background: preset.gradient, "--shot-duration": `${duration}s` }}
       >
         {scene.imageUrl ? (
           <img src={scene.imageUrl} alt="" className="stage-bg-image" />
         ) : (
           <>
-            <div className="stage-orb" />
             <SceneScenery presetId={preset.id} />
             <div className="stage-horizon" style={{ background: preset.floor }} />
           </>
@@ -159,11 +182,17 @@ export function StagePreview({
         <StickmanRig action={char.action} expression={char.expression} />
       </div>}
 
-      {scene.caption && (
+      {showMoment && <MomentCard key={`${scene.id}-moment`} moment={scene.moment} />}
+
+      {subtitle ? (
+        <div className="stage-subtitle-wrap">
+          <span className="stage-subtitle">{subtitle}</span>
+        </div>
+      ) : scene.caption ? (
         <div className="stage-caption-wrap">
           <span className="stage-caption">{scene.caption}</span>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

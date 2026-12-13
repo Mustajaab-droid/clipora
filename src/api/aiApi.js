@@ -1,26 +1,11 @@
-async function postJson(path, body, timeoutMs) {
-  let res;
-  try {
-    res = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
-    });
-  } catch (error) {
-    if (error.name === "TimeoutError") throw new Error("The request took too long. Try again.");
-    throw error;
-  }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `AI request failed (${res.status})`);
-  }
-  return res.json();
-}
+import { apiFetch } from "./http";
+
+const postJson = (path, json, timeoutMs, auth = true) => apiFetch(path, { method: "POST", json, timeoutMs, auth });
+const getJson = path => apiFetch(path, { cache: "no-store" });
 
 // Planning runs as a server job; `onProgress` receives { step, done, total }.
-export async function planScenesApi({ topic, script, recentOpenings, style, aspectRatio = "9:16", targetSeconds, onProgress }) {
-  const { jobId } = await postJson("/api/ai/plan", { topic, script, recentOpenings, style, aspectRatio, targetSeconds }, 30000);
+export async function planScenesApi({ topic, script, recentOpenings, style, aspectRatio = "9:16", targetSeconds, onProgress, scriptOnly, previousScript }) {
+  const { jobId } = await postJson("/api/ai/plan", { topic, script, recentOpenings, style, aspectRatio, targetSeconds, scriptOnly, previousScript }, 30000);
   return pollJob(`/api/ai/plan/${encodeURIComponent(jobId)}`, "running", onProgress);
 }
 
@@ -30,15 +15,8 @@ export async function generateProjectAssetsApi(projectId, force = false, onProgr
   return pollJob(`/api/ai/generate-assets/${encodeURIComponent(projectId)}/status`, "running", onProgress);
 }
 
-export async function regenerateSceneImageApi({ projectId, scene, style, aspectRatio = "9:16" }) {
+export function regenerateSceneImageApi({ projectId, scene, style, aspectRatio = "9:16" }) {
   return postJson("/api/ai/regenerate-image", { projectId, scene, style, aspectRatio });
-}
-
-async function getJson(path) {
-  const res = await fetch(path, { cache: "no-store" });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,7 +32,7 @@ async function pollJob(statusPath, runningStatus, onProgress) {
     }
     if (state.status === "failed") throw new Error(state.error || "The job failed.");
     if (state.status === "completed") return state;
-    throw new Error("The job was interrupted. Try again.");
+    throw new Error("The job was interrupted, for example by a server restart. Try again.");
   }
 }
 
@@ -64,34 +42,29 @@ export async function renderProjectMp4Api(projectId) {
 }
 
 export async function uploadRecordingApi(projectId, file) {
-  const response = await fetch("/api/ai/recording/" + encodeURIComponent(projectId), {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: file,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Recording upload failed (" + response.status + ")");
+  await apiFetch("/api/ai/recording/" + encodeURIComponent(projectId), { method: "POST", body: file });
   return pollJob("/api/ai/recording/" + encodeURIComponent(projectId) + "/status", "running");
 }
 
-export async function saveRecordingTimingApi(projectId, starts) {
-  const response = await fetch("/api/ai/recording/" + encodeURIComponent(projectId) + "/timing", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ starts }),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Could not set recording timing.");
-  return data;
+// The recording needs the login token, so it is fetched and played from a local blob URL.
+export async function fetchRecordingUrl(projectId) {
+  const blob = await apiFetch("/api/ai/recording/" + encodeURIComponent(projectId), { as: "blob", cache: "no-store" });
+  return URL.createObjectURL(blob);
 }
 
-export async function uploadSceneImageApi(projectId, sceneId, file) {
-  const response = await fetch("/api/ai/scene-image/" + encodeURIComponent(projectId) + "/" + encodeURIComponent(sceneId), {
-    method: "PUT",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: file,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Image replacement failed (" + response.status + ")");
-  return data;
+export function saveRecordingTimingApi(projectId, starts) {
+  return apiFetch("/api/ai/recording/" + encodeURIComponent(projectId) + "/timing", { method: "PUT", json: { starts } });
+}
+
+export function uploadSceneImageApi(projectId, sceneId, file) {
+  return apiFetch("/api/ai/scene-image/" + encodeURIComponent(projectId) + "/" + encodeURIComponent(sceneId), { method: "PUT", body: file });
+}
+
+// Public: works on the create page and before login.
+export function previewVoiceApi(voice) {
+  return postJson("/api/ai/voice-preview", { voice }, 30000, false);
+}
+
+export function expandImagePromptApi({ scene, style, aspectRatio }) {
+  return postJson("/api/ai/expand-image-prompt", { scene, style, aspectRatio }, 190000);
 }

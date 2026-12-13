@@ -1,44 +1,25 @@
 /**
- * Frontend API client for Clipora MERN backend (/api/projects).
+ * Frontend API client for /api/projects (scoped to the logged-in user on the server).
  * Proxied to http://localhost:5000 via vite.config.js during development.
  */
+import { apiFetch } from "./http";
 
-async function request(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...options.headers },
-    ...options,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Request failed (${res.status})`);
-  }
-  return res.json();
+export function fetchHealth() {
+  return apiFetch("/api/health", { auth: false, timeoutMs: 8000 });
 }
 
-export async function fetchHealth() {
-  return request("/api/health");
+export function fetchProjects() {
+  return apiFetch("/api/projects", { cache: "no-store" });
 }
 
-export async function fetchProjects() {
-  return request("/api/projects");
+export function createProjectApi(project) {
+  return apiFetch("/api/projects", { method: "POST", json: project });
 }
 
-export async function createProjectApi(project) {
-  return request("/api/projects", {
-    method: "POST",
-    body: JSON.stringify(project),
-  });
+export function updateProjectApi(project) {
+  return apiFetch(`/api/projects/${encodeURIComponent(project.id)}`, { method: "PUT", json: project });
 }
 
-export async function updateProjectApi(project) {
-  return request(`/api/projects/${encodeURIComponent(project.id)}`, {
-    method: "PUT",
-    body: JSON.stringify(project),
-  });
-}
-
-export async function deleteProjectApi(id) {
-  return request(`/api/projects/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+export function deleteProjectApi(id) {
+  return apiFetch(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
