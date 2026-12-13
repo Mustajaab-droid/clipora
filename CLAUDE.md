@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 33 tests), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 51 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo). CI: `.github/workflows/ci.yml`
 
@@ -31,7 +31,12 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Architecture notes
 - Long work runs as in-memory jobs (`services/jobs.js`); client polls: plan, generate-assets, recording, render.
 - Storage via `storage/projectRepository.js` (Mongo; JSON file fallback for dev, write-serialized).
-- Input validated in `validation/project.js`; media paths restricted to `public/assets` and to the user's own projects.
+- Media: all Cloudinary code is in `storage/mediaStore.js`. With CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET set, images, voiceovers,
+  voice previews and MP4s are written locally, uploaded to `clipora/<projectId>/` and the local file is deleted; recordings are
+  private Cloudinary files. Renderer, recording cuts and reference images download our Cloudinary files to a temp folder first.
+  Project `videoUrl` (server-set, kept on PUT) holds the Cloudinary MP4; render status returns `downloadUrl` (fl_attachment).
+  Without the settings, the old local `/assets` + `/rendered` behaviour is unchanged. Tests must blank CLOUDINARY_* (dotenv loads server/.env).
+- Input validated in `validation/project.js`; media URLs restricted to `/assets/` or our own `res.cloudinary.com/<cloud>/…/clipora/<id>/`, and to the user's own projects.
 - Auth: JWT (`middleware/auth.js`, `routes/auth.js`, bcryptjs). `/api/projects`, `/api/ai` (except voices/voice-preview)
   and `/api/render` are scoped to `req.user.id`; other users' projects answer 404. First account claims ownerless projects.
 - Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
@@ -39,7 +44,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 - CORS closed by default (CLIENT_URL), express-rate-limit on /api, /api/ai, /api/render.
 - Editor UI: `src/pages/EditorPage.jsx` + `src/styles/editor.css`: no marketing navbar/footer; one studio toolbar
   (Projects, title, save badge, Auto-motion, voice + preview, Generate media, Export); 3 panes: scenes | preview | inspector.
-- `GET /api/health` shows storage mode and active voice provider.
+- `GET /api/health` shows storage mode, active voice provider and media storage (Cloudinary / Local disk).
 
 ## Rules
 - Never commit, print or upload `server/.env`. Keys shared earlier (Groq, Cloudflare, Pollinations, Fish Audio) must be rotated.

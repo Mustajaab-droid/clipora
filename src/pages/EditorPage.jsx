@@ -109,6 +109,8 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
   useEffect(() => { latestProject.current = project; }, [project]);
   const [renderingMp4, setRenderingMp4] = useState(false);
   const [renderedVideoUrl, setRenderedVideoUrl] = useState("");
+  // Cloudinary videos are on another site, so the server gives a link that makes the browser download the file.
+  const [renderedDownloadUrl, setRenderedDownloadUrl] = useState("");
   const [renderError, setRenderError] = useState("");
   const [status, setStatus] = useState(null); // { text, tone: "info" | "success" | "error" }
   const audioRef = useRef(null);
@@ -335,6 +337,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
       await onSaveNow(project);
       const result = await renderProjectMp4Api(project.id);
       setRenderedVideoUrl(result.videoUrl || "");
+      setRenderedDownloadUrl(result.downloadUrl || result.videoUrl || "");
       const current = latestProject.current;
       onSave({ ...current, status: "completed", renderedAt: result.renderedAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
     } catch (err) {
@@ -843,7 +846,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
               <span className="modal-actions-spacer" />
               <button type="button" className="btn-secondary" onClick={() => setShowExportModal(false)}>Close</button>
               {renderedVideoUrl ? (
-                <a href={renderedVideoUrl} download={`${fileName(project.title, "clipora-video")}.mp4`} className="btn-primary">
+                <a href={renderedDownloadUrl || renderedVideoUrl} download={`${fileName(project.title, "clipora-video")}.mp4`} className="btn-primary">
                   <IconDownload size={15} />
                   <span>Download MP4</span>
                 </a>

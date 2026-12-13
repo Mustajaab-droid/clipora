@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isCloudUrl } from "../storage/mediaStore.js";
 
 export const STATUSES = ["draft", "pending", "generating", "rendering", "completed", "failed"];
 const SAFE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -39,9 +40,11 @@ export function sanitizeMoment(moment) {
   return { kind, label, value };
 }
 
-// Only same-server media paths are accepted; the renderer re-checks them against the assets folder.
+// Only our own media is accepted: same-server /assets/ paths (the renderer re-checks them against the
+// assets folder) or https://res.cloudinary.com/<our cloud name>/ URLs in the clipora/ folder.
 function mediaUrl(value) {
   if (typeof value !== "string" || !value) return "";
+  if (isCloudUrl(value)) return value;
   if (value.length > 300 || !value.startsWith("/assets/") || value.includes("..") || value.includes("\\")) return "";
   return value;
 }

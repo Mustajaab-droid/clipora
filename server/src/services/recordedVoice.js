@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -9,7 +11,8 @@ import { ffmpegPath } from "./ffmpegBinary.js";
 const exec = promisify(execFile);
 // Long enough for a 10-minute video plus some slack.
 export const MAX_RECORDING_SECONDS = 660;
-import { ASSETS_DIR as assets, RECORDINGS_DIR as recordings } from "../storage/projectFiles.js";
+import { ASSETS_DIR as assets, RECORDINGS_DIR as recordings, deleteAssetUrl } from "../storage/projectFiles.js";
+import { cloudEnabled, deleteRecordingFile, isCloudUrl, downloadRecordingFile, publishMedia, uploadRecordingFile } from "../storage/mediaStore.js";
 
 const server = fileURLToPath(new URL("../../", import.meta.url));
 const worker = path.join(server, "scripts", "transcribe.py");
@@ -70,6 +73,19 @@ export function recordingPath(projectId, recordingId) {
   return path.join(recordings, projectId, recordingId + ".wav");
 }
 
+// The recording on disk, or (with Cloudinary) a copy downloaded into `tempDir`. The caller deletes tempDir.
+export async function localRecording(projectId, recordingId, tempDir) {
+  const file = recordingPath(projectId, recordingId);
+  if (existsSync(file) || !cloudEnabled()) return file;
+  return downloadRecordingFile(projectId, recordingId, path.join(tempDir, recordingId + ".wav"));
+}
+
+// With Cloudinary on, moves the recording to a private Cloudinary file so it survives a server restart.
+export async function storeRecordingInCloud(projectId, recordingId) {
+  const file = recordingPath(projectId, recordingId);
+  if (cloudEnabled() && existsSync(file)) await uploadRecordingFile(file, projectId, recordingId);
+}
+
 export async function uploadRecording(projectId, buffer) {
   const id = crypto.randomUUID();
   const normalized = recordingPath(projectId, id);
@@ -102,12 +118,13 @@ export async function transcribeRecording(projectId, recording) {
 export async function cutRecording(project, starts) {
   const recording = project.recording;
   validateStarts(starts, project.scenes.length, recording.duration);
-  const input = recordingPath(project.id, recording.id);
   const revision = crypto.randomUUID();
   const dir = path.join(assets, project.id, "voice-" + revision);
   await fs.mkdir(dir, { recursive: true });
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "clipora-cut-"));
   const outputs = [];
   try {
+    const input = await localRecording(project.id, recording.id, tempDir);
     for (const [index, scene] of project.scenes.entries()) {
       const start = starts[index];
       const end = starts[index + 1] ?? recording.duration;
@@ -120,16 +137,32 @@ export async function cutRecording(project, starts) {
       outputs[index] = { output, scene: { ...scene, audioUrl: "/assets/" + project.id + "/voice-" +
         revision + "/" + filename, audioStart: start, audioDuration: duration, duration, voiceError: "" } };
     }
+    if (cloudEnabled()) {
+      for (const [index, item] of outputs.entries()) {
+        const named = path.join(dir, `voice-${revision}-${index}.wav`);
+        await fs.rename(item.output, named);
+        item.scene.audioUrl = await publishMedia(named, item.scene.audioUrl, { folder: project.id, kind: "audio" });
+      }
+      await fs.rm(dir, { recursive: true, force: true });
+    }
     return outputs.map(item => item.scene);
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (cloudEnabled()) await Promise.all(outputs.map(item => item?.scene && deleteAssetUrl(item.scene.audioUrl, project.id)));
     throw error;
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 // Keeps only the voice folder the saved scenes use and the current recording file.
-export async function removeOldVoiceDirs(projectId, scenes, recordingId) {
+// `previous` (scenes and recording id before the change) lets old Cloudinary clips be deleted too.
+export async function removeOldVoiceDirs(projectId, scenes, recordingId, previous = {}) {
   if (!validId(projectId)) return;
+  const usedUrls = new Set(scenes.map(scene => scene.audioUrl).filter(Boolean));
+  const oldUrls = new Set((previous.scenes || []).map(scene => scene.audioUrl).filter(url => isCloudUrl(url) && !usedUrls.has(url)));
+  await Promise.all([...oldUrls].map(url => deleteAssetUrl(url, projectId)));
+  if (previous.recordingId && previous.recordingId !== recordingId) await deleteRecordingFile(projectId, previous.recordingId);
   const used = new Set(scenes.map(scene => String(scene.audioUrl || "").split("/")[3]).filter(Boolean));
   const projectAssets = path.join(assets, projectId);
   const entries = await fs.readdir(projectAssets, { withFileTypes: true }).catch(() => []);

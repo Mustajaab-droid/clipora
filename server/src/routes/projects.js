@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { normalizeProject } from "../validation/project.js";
 import { createProject, deleteProject, findProject, listProjects, upsertProject } from "../storage/projectRepository.js";
-import { adoptForeignAssets, deleteProjectFiles } from "../storage/projectFiles.js";
+import { adoptForeignAssets, deleteProjectFiles, mediaFolder } from "../storage/projectFiles.js";
 
 // Mounted behind requireAuth: every route only sees the logged-in user's projects.
 const router = Router();
@@ -48,7 +48,9 @@ router.put("/:id", async (req, res, next) => {
       return res.status(400).json({ error: "Title and topic are required" });
     }
     const owned = await ownedAssetsOnly(req.user.id, project);
-    return res.json(await upsertProject(req.user.id, req.params.id, owned));
+    // The rendered video URL is set by the server only; keep it when the editor saves.
+    const existing = await findProject(req.user.id, req.params.id);
+    return res.json(await upsertProject(req.user.id, req.params.id, { ...owned, videoUrl: existing?.videoUrl || "" }));
   } catch (err) {
     return next(err);
   }
@@ -66,13 +68,13 @@ router.delete("/:id", async (req, res, next) => {
   }
 });
 
-// Media URLs look like /assets/<projectId>/<file>. A user may only reference media from their own
-// projects (a duplicated project points at the original's files until the server copies them).
+// Media URLs look like /assets/<projectId>/<file> or Cloudinary .../clipora/<projectId>/<file>. A user may only
+// reference media from their own projects (a duplicated project points at the original's files until the server copies them).
 async function ownedAssetsOnly(userId, project) {
   const folders = new Set();
   for (const scene of project.scenes) {
     for (const url of [scene.imageUrl, scene.audioUrl]) {
-      const folder = url?.match(/^\/assets\/([a-zA-Z0-9_-]+)\//)?.[1];
+      const folder = mediaFolder(url);
       if (folder && folder !== project.id) folders.add(folder);
     }
   }
@@ -81,7 +83,7 @@ async function ownedAssetsOnly(userId, project) {
     if (await findProject(userId, folder)) allowed.add(folder);
   }
   const keep = url => {
-    const folder = url?.match(/^\/assets\/([a-zA-Z0-9_-]+)\//)?.[1];
+    const folder = mediaFolder(url);
     return !folder || folder === project.id || allowed.has(folder) ? url : "";
   };
   return { ...project, scenes: project.scenes.map(scene => ({ ...scene, imageUrl: keep(scene.imageUrl), audioUrl: keep(scene.audioUrl) })) };

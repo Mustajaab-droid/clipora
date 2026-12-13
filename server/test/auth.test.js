@@ -9,7 +9,7 @@ process.env.CLIPORA_DATA_DIR = dataDir;
 delete process.env.MONGODB_URI;
 delete process.env.JWT_SECRET;
 // Empty values keep dotenv from loading real provider keys from server/.env during tests.
-for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY", "BREVO_API_KEY"]) {
+for (const key of ["GROQ_API_KEY", "GEMINI_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "HF_TOKEN", "POLLINATIONS_API_KEY", "FISH_AUDIO_API_KEY", "BREVO_API_KEY", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]) {
   process.env[key] = "";
 }
 // A project saved before accounts existed (no owner).

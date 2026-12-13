@@ -16,6 +16,7 @@ import { imageProvider } from "./services/imageGenerator.js";
 import { voiceProvider } from "./services/voiceoverGenerator.js";
 import { ASSETS_DIR, RENDERED_DIR } from "./storage/projectFiles.js";
 import { resetInterruptedStatuses } from "./storage/startup.js";
+import { cloudEnabled } from "./storage/mediaStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, process.env.CLIENT_DIST || "../../dist");
@@ -60,6 +61,7 @@ export function createApp() {
       planner: [...plannerProviders(), "Built-in"],
       images: imageProvider(),
       voice: voiceProvider() === "fish" ? "Fish Audio" : "Edge TTS",
+      media: cloudEnabled() ? "Cloudinary" : "Local disk",
     });
   });
 

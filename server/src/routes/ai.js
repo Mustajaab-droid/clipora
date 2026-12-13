@@ -7,9 +7,13 @@ import { compileSceneImageRequest, findCastReference, generateProjectImages, gen
 import { sanitizeScene } from "../validation/project.js";
 import { generateProjectVoiceovers, generateVoicePreview, VOICE_PRESETS, DEFAULT_VOICE } from "../services/voiceoverGenerator.js";
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { isCloudUrl } from "../storage/mediaStore.js";
 import { getJob, isRunning, jobState, startJob } from "../services/jobs.js";
 import {
-  alignSceneStarts, cutRecording, recordingPath, removeOldVoiceDirs, transcribeRecording, uploadRecording,
+  alignSceneStarts, cutRecording, localRecording, removeOldVoiceDirs, storeRecordingInCloud, transcribeRecording, uploadRecording,
 } from "../services/recordedVoice.js";
 
 const router = Router();
@@ -174,15 +178,20 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
       });
 
       let replacedImages = [];
+      let replacedVoices = [];
       const updated = await modifyProject(projectId, current => {
         const merged = mergeMedia(current.scenes || [], generated, scenes);
         replacedImages = (current.scenes || [])
           .map(scene => scene.imageUrl)
           .filter(url => url && !merged.some(scene => scene.imageUrl === url));
+        // Local voiceovers keep one file name per scene; Cloudinary takes get new names, so old ones are deleted.
+        replacedVoices = (current.scenes || [])
+          .map(scene => scene.audioUrl)
+          .filter(url => isCloudUrl(url) && !merged.some(scene => scene.audioUrl === url));
         return { ...current, scenes: merged };
       });
       if (!updated) throw new Error("Project no longer exists");
-      await Promise.all(replacedImages.map(url => deleteAssetUrl(url, projectId)));
+      await Promise.all([...replacedImages, ...replacedVoices].map(url => deleteAssetUrl(url, projectId)));
 
       return {
         project: updated,
@@ -307,10 +316,13 @@ router.post("/recording/:projectId", raw({ type: "application/octet-stream", lim
           ? "Automatic speech alignment is unavailable. Enter the scene start times manually."
           : error.message;
       }
-      const updated = await modifyProject(project.id, current => ({
-        ...current, recording, scenes, status: "draft",
-      }));
-      await removeOldVoiceDirs(project.id, updated?.scenes || [], recording.id);
+      let previous = {};
+      const updated = await modifyProject(project.id, current => {
+        previous = { scenes: current.scenes || [], recordingId: current.recording?.id };
+        return { ...current, recording, scenes, status: "draft" };
+      });
+      await storeRecordingInCloud(project.id, recording.id);
+      await removeOldVoiceDirs(project.id, updated?.scenes || [], recording.id, previous);
       return { project: updated, warning };
     });
     return res.status(202).json({ status: "running" });
@@ -332,7 +344,14 @@ router.get("/recording/:projectId", async (req, res, next) => {
     const project = await findProject(req.user.id, req.params.projectId);
     if (!project?.recording?.id) return res.status(404).json({ error: "Recording not found" });
     res.set("Cache-Control", "no-store");
-    return res.sendFile(recordingPath(project.id, project.recording.id), error => {
+    // With Cloudinary the private recording is downloaded for this request and deleted afterwards.
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "clipora-rec-"));
+    const file = await localRecording(project.id, project.recording.id, tempDir).catch(async error => {
+      await fs.rm(tempDir, { recursive: true, force: true });
+      throw error;
+    });
+    return res.sendFile(file, error => {
+      fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
       if (error) next(error);
     });
   } catch (error) {
@@ -347,10 +366,12 @@ router.put("/recording/:projectId/timing", async (req, res, next) => {
     if (isRunning("recording:" + project.id)) return res.status(409).json({ error: "The recording is still being processed." });
     const scenes = await cutRecording(project, req.body?.starts);
     const recording = { id: project.recording.id, duration: project.recording.duration };
-    const updated = await modifyProject(project.id, current => ({
-      ...current, scenes, recording, status: "draft",
-    }));
-    await removeOldVoiceDirs(project.id, updated?.scenes || [], recording.id);
+    let previous = {};
+    const updated = await modifyProject(project.id, current => {
+      previous = { scenes: current.scenes || [] };
+      return { ...current, scenes, recording, status: "draft" };
+    });
+    await removeOldVoiceDirs(project.id, updated?.scenes || [], recording.id, previous);
     return res.json({ project: updated });
   } catch (error) {
     return next(error);

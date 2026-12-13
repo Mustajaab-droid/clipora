@@ -71,6 +71,8 @@ const ProjectSchema = new mongoose.Schema(
     autoMotion: { type: Boolean, default: false },
     captionsEnabled: { type: Boolean, default: true },
     renderedAt: { type: String, default: "" },
+    // Cloudinary URL of the last rendered MP4 (empty when videos are kept on the server's disk).
+    videoUrl: { type: String, default: "" },
     scenes: { type: [SceneSchema], default: [] },
   },
   { timestamps: true }

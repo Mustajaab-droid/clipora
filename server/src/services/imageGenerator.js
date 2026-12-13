@@ -5,8 +5,10 @@ import crypto from "node:crypto";
 import { buildImagePrompt, expandScenePrompt, needsImageDescription } from "./scriptPlanner.js";
 import { isStickmanStyle, usesLockedCastReferences } from "./stickmanPrompts.js";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloudFolder, cloudExtension, downloadCloudFile, publishMedia } from "../storage/mediaStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ASSETS_DIR = path.resolve(__dirname, "../../public/assets");
@@ -37,7 +39,7 @@ export async function storeUploadedSceneImage(projectId, sceneId, buffer, aspect
   } catch {
     throw Object.assign(new Error("Could not decode the image. Try another JPG, PNG, or WebP file."), { invalidImage: true });
   }
-  return "/assets/" + projectId + "/" + filename;
+  return publishMedia(path.join(dir, filename), "/assets/" + projectId + "/" + filename, { folder: projectId, kind: "image" });
 }
 
 // Default: FLUX.2 [klein] 4B, which accepts width/height, so images are drawn natively in the
@@ -156,10 +158,23 @@ async function fetchFromPollinations(prompt, key, width, height) {
 }
 
 async function loadReference(projectId, url) {
-  if (!url?.startsWith("/assets/" + projectId + "/")) throw new Error("The selected reference image is unavailable.");
+  const inCloud = cloudFolder(url) === projectId;
+  if (!inCloud && !url?.startsWith("/assets/" + projectId + "/")) throw new Error("The selected reference image is unavailable.");
   const dir = path.resolve(PUBLIC_ASSETS_DIR, projectId);
-  const input = path.resolve(PUBLIC_ASSETS_DIR, url.split("?")[0].slice("/assets/".length));
-  if (!input.startsWith(dir + path.sep)) throw new Error("Invalid reference image.");
+  // A Cloudinary reference is downloaded to a temporary folder first, because FFmpeg reads local files.
+  const tempDir = inCloud ? await fs.mkdtemp(path.join(os.tmpdir(), "clipora-ref-")) : "";
+  try {
+    const input = inCloud
+      ? await downloadCloudFile(url, path.join(tempDir, "reference" + cloudExtension(url)))
+      : path.resolve(PUBLIC_ASSETS_DIR, url.split("?")[0].slice("/assets/".length));
+    if (!inCloud && !input.startsWith(dir + path.sep)) throw new Error("Invalid reference image.");
+    return await readReference(input);
+  } finally {
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function readReference(input) {
   try {
     const { stdout } = await exec(ffmpegPath || "ffmpeg", [
       "-v", "error", "-i", input, "-frames:v", "1", "-vf",
@@ -317,7 +332,7 @@ export async function generateSceneImage({
   }
   const filename = `${scene.id}-${provider}-${crypto.randomUUID()}.jpg`;
   await saveFramedImage(buffer, path.join(dir, filename), width, height);
-  return "/assets/" + projectId + "/" + filename;
+  return publishMedia(path.join(dir, filename), "/assets/" + projectId + "/" + filename, { folder: projectId, kind: "image" });
 }
 
 // Generates missing images two at a time. `onProgress(done, total)` reports progress.

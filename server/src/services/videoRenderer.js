@@ -2,9 +2,10 @@ import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
 import { ffmpegPath, hasDrawtext } from "./ffmpegBinary.js";
-import { ASSETS_DIR, PUBLIC_DIR, RENDERED_DIR } from "../storage/projectFiles.js";
+import { localMediaPath, RENDERED_DIR, resolveLocalAsset } from "../storage/projectFiles.js";
+import { cloudEnabled, uploadFile } from "../storage/mediaStore.js";
 import { measureAudioDuration } from "./audioDuration.js";
-import { recordingPath } from "./recordedVoice.js";
+import { localRecording } from "./recordedVoice.js";
 import { isStickmanStyle } from "./stickmanPrompts.js";
 
 const FPS = 30;
@@ -466,35 +467,40 @@ export async function renderProjectVideo({ project, outputDir }) {
   }
 }
 
-export function resolveAssetPath(url) {
-  if (typeof url !== "string" || !url.startsWith("/assets/")) return null;
-  const file = path.resolve(PUBLIC_DIR, url.split("?")[0].slice(1));
-  return file.startsWith(ASSETS_DIR + path.sep) && fs.existsSync(file) ? file : null;
-}
+export const resolveAssetPath = resolveLocalAsset;
 
+// Renders the project to MP4. Returns "/rendered/<id>.mp4", or the Cloudinary URL when Cloudinary is set.
 export async function renderProjectMp4(project) {
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(project.id)) throw new Error("Invalid project ID.");
-  const scenes = await Promise.all(project.scenes.map(async (scene, index) => {
-    const imagePath = resolveAssetPath(scene.imageUrl);
-    const audioPath = resolveAssetPath(scene.audioUrl);
-    if (!imagePath || !audioPath) throw new Error("Generate an image and voiceover for scene " + (index + 1) + " before exporting.");
-    const durationSec = scene.audioDuration > 0 ? scene.audioDuration : await measureAudioDuration(audioPath);
-    return { ...scene, imagePath, audioPath, durationSec };
-  }));
-  const { videoPath } = await renderProjectVideo({ project: { ...project, scenes }, outputDir: RENDERED_DIR });
-  const final = path.join(RENDERED_DIR, project.id + ".mp4");
-  const muxed = videoPath + ".mux.mp4";
+  // Cloudinary media is downloaded here first, because FFmpeg reads local files. Removed at the end.
+  const mediaDir = path.join(RENDERED_DIR, `media_${project.id}_${Date.now()}`);
+  fs.mkdirSync(mediaDir, { recursive: true });
+  let videoPath = "";
+  let muxed = "";
   try {
-    if (project.recording?.id) {
-      await runFfmpeg(["-i", videoPath, "-i", recordingPath(project.id, project.recording.id),
-        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", muxed]);
-      fs.renameSync(muxed, final);
-    } else {
-      fs.renameSync(videoPath, final);
+    const scenes = [];
+    for (const [index, scene] of project.scenes.entries()) {
+      const imagePath = await localMediaPath(scene.imageUrl, mediaDir);
+      const audioPath = await localMediaPath(scene.audioUrl, mediaDir);
+      if (!imagePath || !audioPath) throw new Error("Generate an image and voiceover for scene " + (index + 1) + " before exporting.");
+      const durationSec = scene.audioDuration > 0 ? scene.audioDuration : await measureAudioDuration(audioPath);
+      scenes.push({ ...scene, imagePath, audioPath, durationSec });
     }
+    ({ videoPath } = await renderProjectVideo({ project: { ...project, scenes }, outputDir: RENDERED_DIR }));
+    muxed = videoPath + ".mux.mp4";
+    let output = videoPath;
+    if (project.recording?.id) {
+      const recording = await localRecording(project.id, project.recording.id, mediaDir);
+      await runFfmpeg(["-i", videoPath, "-i", recording,
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", muxed]);
+      output = muxed;
+    }
+    if (cloudEnabled()) return await uploadFile(output, { folder: project.id, name: "video", kind: "video" });
+    fs.renameSync(output, path.join(RENDERED_DIR, project.id + ".mp4"));
     return "/rendered/" + project.id + ".mp4";
   } finally {
-    fs.rmSync(videoPath, { force: true });
-    fs.rmSync(muxed, { force: true });
+    if (videoPath) fs.rmSync(videoPath, { force: true });
+    if (muxed) fs.rmSync(muxed, { force: true });
+    fs.rmSync(mediaDir, { recursive: true, force: true });
   }
 }

@@ -1,12 +1,13 @@
 import { measureAudioDuration } from "./audioDuration.js";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { ffmpegPath } from "./ffmpegBinary.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { cloudEnabled, cloudPreviewUrl, publishMedia } from "../storage/mediaStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_ASSETS_DIR = path.resolve(__dirname, "../../public/assets");
@@ -104,15 +105,22 @@ export async function generateVoicePreview(voice = DEFAULT_VOICE) {
   await fs.mkdir(dir, { recursive: true });
   const filePath = path.join(dir, `${previewId}.mp3`);
   const audioUrl = `/assets/_previews/${previewId}.mp3`;
+  const sampleText = "Welcome to Clipora. Here is how this voice sounds for your story.";
+  const synthesize = () => useFish ? synthesizeWithFish(sampleText) : synthesizeWithEdge(sampleText, safeVoice);
+  if (cloudEnabled()) {
+    const url = await cloudPreviewUrl(previewId, async () => {
+      await fs.writeFile(filePath, await synthesize());
+      return filePath;
+    });
+    return { audioUrl: url, voice: safeVoice };
+  }
   try {
     const stat = await fs.stat(filePath);
     if (stat.size > 100) return { audioUrl, voice: safeVoice };
   } catch {
     // not cached yet
   }
-  const sampleText = "Welcome to Clipora. Here is how this voice sounds for your story.";
-  const audio = useFish ? await synthesizeWithFish(sampleText) : await synthesizeWithEdge(sampleText, safeVoice);
-  await fs.writeFile(filePath, audio);
+  await fs.writeFile(filePath, await synthesize());
   return { audioUrl, voice: safeVoice };
 }
 
@@ -152,7 +160,15 @@ export async function generateSceneVoiceover({ projectId, scene, voice }) {
       await fs.unlink(fittedPath).catch(() => {});
     }
   }
-  return { audioUrl: `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`, audioDuration, voiceSource: source, voiceId: useFish ? fishVoiceId() : safeVoice };
+  const localUrl = `/assets/${projectId}/${scene.id}.mp3?v=${Date.now()}`;
+  let audioUrl = localUrl;
+  if (cloudEnabled()) {
+    // A new name for every take, so the replaced take can be deleted from Cloudinary.
+    const take = path.join(dir, `${scene.id}-${randomUUID()}.mp3`);
+    await fs.rename(filePath, take);
+    audioUrl = await publishMedia(take, localUrl, { folder: projectId, kind: "audio" });
+  }
+  return { audioUrl, audioDuration, voiceSource: source, voiceId: useFish ? fishVoiceId() : safeVoice };
 }
 
 const exec = promisify(execFile);
