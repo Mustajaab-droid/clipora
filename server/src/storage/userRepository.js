@@ -45,7 +45,7 @@ export async function consumeVerification(hash, now = Date.now()) {
   return userStore.update(list => {
     const match = list.find(user => user.emailVerified === false && user.verificationHash === hash && user.verificationExpiresAt > now);
     if (!match) return { list, result: false };
-    const { verificationHash, verificationExpiresAt, ...verified } = match;
+    const { verificationHash: _verificationHash, verificationExpiresAt: _verificationExpiresAt, ...verified } = match;
     return { list: list.map(user => user.id === match.id ? { ...verified, emailVerified: true } : user), result: true };
   });
 }
