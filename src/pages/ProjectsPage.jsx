@@ -59,7 +59,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
     acc[projectStatus(project).id] += 1;
     return acc;
   }, { draft: 0, ready: 0, rendered: 0 });
-  const syncLabel = syncMode === "mongodb" ? "Saved to MongoDB" : syncMode === "file" ? "Saved on the server" : syncMode === "checking" ? "Syncing…" : "Offline copy in this browser";
+  const syncLabel = syncMode === "mongodb" || syncMode === "file" ? "" : syncMode === "checking" ? " · Syncing…" : " · Offline: changes saved in this browser";
 
   return (
     <main className="container page-wrap">
@@ -68,7 +68,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
           <span className="eyebrow">Projects</span>
           <h1 className="page-title">Your videos</h1>
           <p className="page-subtitle">
-            {projects.length} {projects.length === 1 ? "project" : "projects"} · {counts.rendered} rendered · {counts.ready} ready to export · {syncLabel}
+            {projects.length} {projects.length === 1 ? "project" : "projects"} · {counts.rendered} rendered · {counts.ready} ready to export{syncLabel}
           </p>
         </div>
         <div className="header-btn-group">
