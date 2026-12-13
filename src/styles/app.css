@@ -3213,3 +3213,119 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Touch screens and phones (layout only; nothing here applies above 960px) ---- */
+@media (max-width: 960px) {
+  /* Tap targets of at least 44×44 px. */
+  .icon-pill-btn,
+  .user-chip,
+  .stage-hud-play,
+  .circle-nav-btn,
+  .icon-action-btn,
+  .project-card .icon-action-btn,
+  .password-toggle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-sm,
+  .segmented-option,
+  .style-tab,
+  .sample-chip,
+  .nav-link {
+    min-height: 44px;
+  }
+
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .nav-brand,
+  .auth-brand,
+  .footer-brand-col > a,
+  .auth-switch a,
+  a.field-hint,
+  .link-button,
+  .project-title-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .mobile-drawer-link {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+  }
+
+  .footer-col {
+    gap: 0;
+  }
+
+  .footer-col a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* 16 px form text: readable, and phones do not zoom in when a field is tapped. */
+  .form-field input,
+  .form-field textarea,
+  .form-field select,
+  .search-field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 740px) {
+  /* Style tabs scroll sideways inside their own row instead of widening the page. */
+  .style-tabs {
+    display: flex;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .style-tab {
+    flex: 0 0 auto;
+  }
+
+  /* Dialogs fit the screen and scroll inside when they are tall. */
+  .modal-backdrop {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .modal-card {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .modal-actions > .btn-primary,
+  .modal-actions > .btn-secondary,
+  .setup-actions > .btn-primary,
+  .setup-actions > .btn-secondary {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .contact-card > .btn-primary {
+    align-self: stretch;
+    justify-content: center;
+  }
+
+  /* Room under the last content so the chat bubble never covers a button. */
+  .site-footer,
+  .auth-page {
+    padding-bottom: 96px;
+  }
+}

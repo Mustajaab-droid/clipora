@@ -1147,3 +1147,146 @@
     display: none;
   }
 }
+
+/* ---- Editor on touch screens and phones (nothing here applies above 1000px) ---- */
+@media (max-width: 1000px) {
+  .studio-back,
+  .motion-switch,
+  .toolbar-voice select {
+    min-height: 44px;
+  }
+
+  .toolbar-icon-btn,
+  .transport-play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .toolbar-voice {
+    height: 44px;
+  }
+
+  .toolbar-voice .toolbar-icon-btn {
+    width: 44px;
+    height: 100%;
+  }
+
+  .editor-inspector-nav button {
+    min-height: 44px;
+  }
+
+  .editor-title-input {
+    min-height: 44px;
+  }
+
+  .editor-title-input,
+  .toolbar-voice select,
+  .field input[type="text"],
+  .field input[type="number"],
+  .field textarea,
+  .field select {
+    font-size: 16px;
+  }
+
+  .field input[type="text"],
+  .field input[type="number"],
+  .field select {
+    min-height: 44px;
+  }
+
+  .editor-meta,
+  .count-chip,
+  .scene-item-number,
+  .scene-item-meta,
+  .scene-item-moment {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Toolbar: title row, then the controls in a tidy grid. */
+  .studio-toolbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .studio-toolbar-start {
+    flex-basis: 100%;
+  }
+
+  .studio-divider {
+    display: none;
+  }
+
+  .editor-title-block {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .studio-toolbar-end {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+    width: 100%;
+  }
+
+  .studio-toolbar-end > * {
+    order: 4;
+    min-width: 0;
+  }
+
+  .studio-toolbar-end > .motion-switch {
+    order: 1;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .studio-toolbar-end > .toolbar-icon-btn {
+    order: 2;
+  }
+
+  .studio-toolbar-end > .toolbar-voice {
+    order: 3;
+    grid-column: 1 / -1;
+    display: flex;
+  }
+
+  .toolbar-voice select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .studio-toolbar-end > .btn-sm,
+  .studio-toolbar-end > .toolbar-progress {
+    justify-content: center;
+  }
+
+  .studio-toolbar-end > .btn-primary {
+    order: 5;
+    grid-column: span 2;
+  }
+
+  /* Preview on top, small enough to leave room for the scene strip. */
+  .is-portrait .preview-frame {
+    width: min(100%, calc(52svh * 9 / 16));
+  }
+
+  .scene-list li {
+    flex-basis: 200px;
+  }
+
+  /* Export window */
+  .modal-actions-spacer {
+    display: none;
+  }
+
+  .export-summary div {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .export-summary dd {
+    overflow-wrap: anywhere;
+  }
+}

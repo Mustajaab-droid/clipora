@@ -129,8 +129,18 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
   const currentImagePrompt = imagePromptPreview && imagePromptPreview.scene === scene && imagePromptPreview.referenceSceneId === project.referenceSceneId
     ? imagePromptPreview.prompt
     : "";
+  // Keep the selected scene visible by scrolling only the scene list (scrollIntoView would also
+  // scroll the whole page on phones, where the list is a strip below the preview).
   useEffect(() => {
-    sceneListRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const list = sceneListRef.current;
+    const item = list?.querySelector('[aria-current="true"]');
+    if (!item) return;
+    const box = list.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
+    if (rect.top < box.top) list.scrollTop += rect.top - box.top;
+    else if (rect.bottom > box.bottom) list.scrollTop += rect.bottom - box.bottom;
+    if (rect.left < box.left) list.scrollLeft += rect.left - box.left;
+    else if (rect.right > box.right) list.scrollLeft += rect.right - box.right;
   }, [selectedIndex]);
   const totalDuration = project.recording?.id ? project.recording.duration : getTotalDuration(project.scenes);
   const sceneStart = getTotalDuration(project.scenes.slice(0, selectedIndex));
