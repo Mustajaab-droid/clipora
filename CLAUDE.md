@@ -52,7 +52,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 - Routing: normal paths via `src/router.js` (History API, no library). App catches internal `<a href="/...">` clicks;
   old `#/...` links (and old emails) are upgraded on load. Vercel rewrite, Vite dev and the Express fallback serve index.html.
   Email links use APP_PUBLIC_URL + `/verify-email?token=` / `/reset-password?token=`. Non-home pages are lazy-loaded.
-- SEO: `src/seo.js` = page titles/descriptions, noindex rules, sitemap.xml + robots.txt (built by the plugin in
+- SEO: `src/seo.js` = page titles/descriptions, noindex rules, sitemap.xml + robots.txt + llms.txt (built by the plugin in
   vite.config.js from one VITE_SITE_URL, default https://clipora-pi.vercel.app). App sets title/description/robots/canonical
   per page and SoftwareApplication JSON-LD on `/`. Share image `public/og-image.jpg`; legal pages `src/pages/LegalPages.jsx`.
   vercel.json sets COOP same-origin-allow-popups (Google popup).

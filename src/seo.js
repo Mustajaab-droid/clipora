@@ -10,36 +10,43 @@ const DEFAULT_DESCRIPTION =
 // Public pages: indexed and listed in the sitemap.
 export const PUBLIC_PAGES = {
   "/": {
+    name: "Home",
     title: "Clipora — Turn a topic into an animated faceless short",
     description: DEFAULT_DESCRIPTION,
     priority: "1.0",
   },
   "/styles": {
+    name: "Video styles",
     title: "Video styles — Clipora",
     description: "Preview Clipora's video styles, from stickman explainers to dark cartoons, ancient Rome and early humans, then start a video in that style.",
     priority: "0.8",
   },
   "/contact": {
+    name: "Contact",
     title: "Contact us — Clipora",
     description: "Questions, feedback or a problem with a video? Chat with the Clipora team or send us a message.",
     priority: "0.5",
   },
   "/signup": {
+    name: "Sign up",
     title: "Create a free account — Clipora",
     description: "Create a free Clipora account to turn topics and scripts into narrated, animated short videos.",
     priority: "0.6",
   },
   "/login": {
+    name: "Log in",
     title: "Log in — Clipora",
     description: "Log in to Clipora to open your video projects, voices and exports.",
     priority: "0.4",
   },
   "/privacy": {
+    name: "Privacy Policy",
     title: "Privacy Policy — Clipora",
     description: "What Clipora collects, where it is stored and processed, how long it is kept and how to delete your data.",
     priority: "0.3",
   },
   "/terms": {
+    name: "Terms of Service",
     title: "Terms of Service — Clipora",
     description: "The terms for using Clipora, a free educational project: acceptable use, your content and AI output.",
     priority: "0.3",
@@ -74,4 +81,24 @@ export function sitemapXml(siteUrl, lastmod) {
 
 export function robotsTxt(siteUrl) {
   return ["User-agent: *", "Allow: /", ...PRIVATE_PREFIXES.map(prefix => `Disallow: ${prefix}`), "", `Sitemap: ${siteUrl}/sitemap.xml`, ""].join("\n");
+}
+
+// llms.txt (https://llmstxt.org): a short Markdown guide to the site for AI assistants and agents.
+export function llmsTxt(siteUrl) {
+  const links = Object.entries(PUBLIC_PAGES).map(([path, page]) => `- [${page.name}](${siteUrl}${path}): ${page.description}`);
+  return [
+    "# Clipora",
+    "",
+    "> Clipora is a free web app that turns a topic or your own script into a narrated, animated short video " +
+      "(9:16 or 16:9): it writes the script, splits it into 3–4 second shots with a consistent cast, generates images " +
+      "and a voiceover, adds camera motion and captions, and exports an MP4.",
+    "",
+    "Clipora is a student project by Muhammad Mustajaab Ul Haq and Muhammad Zain Saeed at COMSATS University Islamabad. " +
+      "Creating videos requires a free account; the pages below are public.",
+    "",
+    "## Pages",
+    "",
+    ...links,
+    "",
+  ].join("\n");
 }

@@ -1,16 +1,17 @@
 import { defineConfig } from "vite";
-import { DEFAULT_SITE_URL, robotsTxt, sitemapXml } from "./src/seo.js";
+import { DEFAULT_SITE_URL, llmsTxt, robotsTxt, sitemapXml } from "./src/seo.js";
 
-// Public address of the site, used in index.html (canonical, Open Graph), the sitemap and robots.txt.
+// Public address of the site, used in index.html (canonical, Open Graph), the sitemap, robots.txt and llms.txt.
 // Change it in one place: set VITE_SITE_URL (for example in Vercel) when Clipora gets its own domain.
 const SITE_URL = (process.env.VITE_SITE_URL || DEFAULT_SITE_URL).trim().replace(/\/+$/, "");
 process.env.VITE_SITE_URL = SITE_URL; // Read by index.html (%VITE_SITE_URL%) and the app.
 
-// Builds robots.txt and sitemap.xml from src/seo.js, in development and in the production build.
+// Builds robots.txt, sitemap.xml and llms.txt from src/seo.js, in development and in the production build.
 function seoFiles() {
   const files = () => ({
     "robots.txt": ["text/plain", robotsTxt(SITE_URL)],
     "sitemap.xml": ["application/xml", sitemapXml(SITE_URL, new Date().toISOString().slice(0, 10))],
+    "llms.txt": ["text/plain", llmsTxt(SITE_URL)],
   });
   return {
     name: "clipora-seo-files",
