@@ -46,7 +46,7 @@ export function ContactPage({ user }) {
   }
 
   return (
-    <main className="container page-wrap">
+    <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
           <span className="eyebrow">CONTACT</span>

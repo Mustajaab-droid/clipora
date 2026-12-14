@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 62 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 63 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
 - Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
@@ -49,9 +49,14 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   Google sign-in: `GoogleButton.jsx` (GIS popup) → `POST /api/auth/google` (`services/googleAuth.js`, google-auth-library,
   audience = GOOGLE_CLIENT_ID / VITE_GOOGLE_CLIENT_ID, public ID built in as default). Same email → linked + verified
   (an unverified account's password is replaced); new users get an unusable random password ("Forgot password" sets one).
-- Legal pages `src/pages/LegalPages.jsx` at real paths `/privacy` and `/terms` (App reads them from the pathname when there
-  is no hash; Vercel rewrite and the Express fallback serve index.html). vercel.json sets COOP same-origin-allow-popups.
-- Contact page `#/contact` (`src/pages/ContactPage.jsx`): "Chat with us" opens Chatwoot when loaded; form → `POST /api/contact`
+- Routing: normal paths via `src/router.js` (History API, no library). App catches internal `<a href="/...">` clicks;
+  old `#/...` links (and old emails) are upgraded on load. Vercel rewrite, Vite dev and the Express fallback serve index.html.
+  Email links use APP_PUBLIC_URL + `/verify-email?token=` / `/reset-password?token=`. Non-home pages are lazy-loaded.
+- SEO: `src/seo.js` = page titles/descriptions, noindex rules, sitemap.xml + robots.txt (built by the plugin in
+  vite.config.js from one VITE_SITE_URL, default https://clipora-pi.vercel.app). App sets title/description/robots/canonical
+  per page and SoftwareApplication JSON-LD on `/`. Share image `public/og-image.jpg`; legal pages `src/pages/LegalPages.jsx`.
+  vercel.json sets COOP same-origin-allow-popups (Google popup).
+- Contact page `/contact` (`src/pages/ContactPage.jsx`): "Chat with us" opens Chatwoot when loaded; form → `POST /api/contact`
   (`routes/contact.js`): Brevo to CONTACT_TO_EMAIL, reply-to visitor, honeypot `website`, 5 per 15 min per IP; 503 "use the chat" when unset.
 - Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
   App.jsx keeps a per-user localStorage cache and an ordered save queue (Saving…/Saved/Not saved · Retry in the editor).

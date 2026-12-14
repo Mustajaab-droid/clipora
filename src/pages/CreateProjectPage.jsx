@@ -169,7 +169,7 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed, initialStyle
   if (step === "review") {
     const count = countWords(draft);
     return (
-      <main className="container page-wrap create-review">
+      <main id="main-content" className="container page-wrap create-review">
         <header className="create-header">
           <span className="eyebrow">Step 2 of 2 · Script</span>
           <h1 className="page-title">{seed ? "Recut this project" : "Review your script"}</h1>
@@ -187,7 +187,7 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed, initialStyle
           {error && <p role="alert" className="form-error">{error}</p>}
           <div className="form-actions">
             {seed
-              ? <a href={"#/editor/" + seed.id} className="btn-secondary">Back to project</a>
+              ? <a href={"/editor/" + seed.id} className="btn-secondary">Back to project</a>
               : <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setStep("setup"); setError(""); }}>Back</button>}
             {mode === "topic" && !seed && <button type="button" className="btn-secondary" disabled={busy}
               onClick={() => generateDraft(draft)}>{writing ? "Rewriting…" : "Rewrite script"}</button>}
@@ -202,7 +202,7 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed, initialStyle
   }
 
   return (
-    <main className="container page-wrap">
+    <main id="main-content" className="container page-wrap">
       <header className="create-header">
         <span className="eyebrow">Step 1 of 2 · Studio setup</span>
         <h1 className="page-title">Start a new video</h1>
@@ -338,7 +338,7 @@ export function CreateProjectPage({ onCreate, recentOpenings, seed, initialStyle
 
         <div className="setup-actions">
           {error && <p role="alert" className="form-error">{error}</p>}
-          <a href="#/projects" className="btn-secondary">Cancel</a>
+          <a href="/projects" className="btn-secondary">Cancel</a>
           <button type="submit" className="btn-primary" disabled={busy}>
             <span>{writing ? "Writing script…" : mode === "topic" ? "Write script" : "Review script"}</span>
             <IconArrowRight size={15} />

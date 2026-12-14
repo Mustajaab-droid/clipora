@@ -159,7 +159,8 @@ test("email verification blocks login, rotates resend links and consumes the lin
     const message = JSON.parse(options.body);
     assert.equal(message.to[0].email, "verified@example.com");
     const link = new URL(message.textContent.split("\n").find(line => line.startsWith(base)));
-    tokens.push(new URLSearchParams(link.hash.split("?")[1]).get("token"));
+    assert.equal(link.pathname, "/verify-email");
+    tokens.push(link.searchParams.get("token"));
     return Response.json({ messageId: "test-message" }, { status: 201 });
   };
   try {
@@ -191,8 +192,9 @@ test("forgot password gives the same answer for every email, and a reset link wo
     if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
     const message = JSON.parse(options.body);
     const link = new URL(message.textContent.split("\n").find(line => line.startsWith(base)));
-    assert.equal(link.hash.split("?")[0], "#/reset-password");
-    sent.push({ to: message.to[0].email, subject: message.subject, token: new URLSearchParams(link.hash.split("?")[1]).get("token") });
+    assert.equal(link.pathname, "/reset-password");
+    assert.equal(link.hash, "");
+    sent.push({ to: message.to[0].email, subject: message.subject, token: link.searchParams.get("token") });
     notify();
     return Response.json({ messageId: "test-message" }, { status: 201 });
   };
@@ -358,7 +360,7 @@ test("Google sign-in respects the session version and Google-only users can set 
   globalThis.fetch = async (url, options) => {
     if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
     const link = new URL(JSON.parse(options.body).textContent.split("\n").find(line => line.startsWith("http://localhost:5173")));
-    resolveToken(new URLSearchParams(link.hash.split("?")[1]).get("token"));
+    resolveToken(link.searchParams.get("token"));
     return Response.json({ messageId: "test" }, { status: 201 });
   };
   try {

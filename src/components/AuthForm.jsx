@@ -78,7 +78,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
   }
 
   if (confirmation) {
-    return <main className="auth-page">
+    return <main id="main-content" className="auth-page">
       <div className="auth-card auth-confirmation">
         <span className="auth-confirmation-icon" aria-hidden="true">{confirmation.sent || confirmation.verified ? <IconCheck size={22} /> : "!"}</span>
         <h1>{confirmation.verified ? "Email already verified" : confirmation.sent ? "Check your email" : "Send your verification link"}</h1>
@@ -95,7 +95,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
         {!confirmation.sent && !confirmation.verified && <button type="button" className="btn-primary auth-submit" disabled={busy} onClick={resendLink}>
           {busy ? "Sending…" : "Send verification link"}
         </button>}
-        <a href={"#/login" + nextQuery} className={confirmation.sent || confirmation.verified ? "btn-primary auth-submit" : "link-button"}>Go to log in</a>
+        <a href={"/login" + nextQuery} className={confirmation.sent || confirmation.verified ? "btn-primary auth-submit" : "link-button"}>Go to log in</a>
         {confirmation.sent && <div className="auth-confirmation-help">
           <span>Didn’t get the email? Check your spam folder.</span>
           <button type="button" className="link-button" disabled={busy} onClick={resendLink}>
@@ -107,9 +107,9 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
   }
 
   return (
-    <main className="auth-page">
+    <main id="main-content" className="auth-page">
       <div className="auth-card">
-        <a href="#/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
+        <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
         <h1>{isSignup ? "Create your studio account" : "Log in to your studio"}</h1>
         <p className="auth-lede">
           {isSignup
@@ -142,7 +142,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           <div className="form-field">
             <div className="field-label-row">
               <label htmlFor="auth-password">Password</label>
-              {isSignup ? <span className="field-hint">At least 8 characters</span> : <a href="#/forgot-password" className="field-hint">Forgot password?</a>}
+              {isSignup ? <span className="field-hint">At least 8 characters</span> : <a href="/forgot-password" className="field-hint">Forgot password?</a>}
             </div>
             <div className="password-field">
               <input id="auth-password" type={showPassword ? "text" : "password"} required minLength={isSignup ? 8 : undefined} maxLength={128}
@@ -171,7 +171,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
 
         <p className="auth-switch">
           {isSignup ? "Already have an account? " : "New to Clipora? "}
-          <a href={(isSignup ? "#/login" : "#/signup") + nextQuery}>{isSignup ? "Log in" : "Create an account"}</a>
+          <a href={(isSignup ? "/login" : "/signup") + nextQuery}>{isSignup ? "Log in" : "Create an account"}</a>
         </p>
       </div>
     </main>
@@ -196,15 +196,15 @@ export function VerifyEmailPage({ token }) {
     }
   }
 
-  return <main className="auth-page">
+  return <main id="main-content" className="auth-page">
     <div className="auth-card">
-      <a href="#/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
+      <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>{verified ? "Email verified" : "Verify your email"}</h1>
       {error && <p className="form-error" role="alert">{error}</p>}
       {!verified && token && <button type="button" className="btn-primary auth-submit" disabled={busy} onClick={verify}>
         {busy ? "Verifying…" : "Confirm email address"}
       </button>}
-      <p className="auth-switch"><a href="#/login">Go to log in</a></p>
+      <p className="auth-switch"><a href="/login">Go to log in</a></p>
     </div>
   </main>;
 }

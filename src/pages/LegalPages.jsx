@@ -5,7 +5,7 @@ const UPDATED = "14 December 2026";
 
 function LegalPage({ eyebrow, title, intro, children }) {
   return (
-    <main className="container page-wrap">
+    <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
           <span className="eyebrow">{eyebrow}</span>
@@ -21,7 +21,7 @@ function LegalPage({ eyebrow, title, intro, children }) {
   );
 }
 
-const ContactLink = () => <a href="/#/contact">Contact page</a>;
+const ContactLink = () => <a href="/contact">Contact page</a>;
 
 export function PrivacyPage() {
   return (

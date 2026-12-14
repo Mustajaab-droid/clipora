@@ -30,7 +30,7 @@ function UserMenu({ user, onLogout }) {
             <strong>{user.name}</strong>
             <span>{user.email}</span>
           </div>
-          <a role="menuitem" href="#/projects" onClick={() => setOpen(false)}>Projects</a>
+          <a role="menuitem" href="/projects" onClick={() => setOpen(false)}>Projects</a>
           <button role="menuitem" type="button" onClick={onLogout}>
             <IconLogout size={14} />
             <span>Log out</span>
@@ -59,16 +59,16 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
   }, [route]);
 
   const navItems = [
-    { href: "#/", label: "Overview", active: route === "/" },
-    { href: "#/styles", label: "Styles", active: route === "/styles" },
-    { href: "#/projects", label: "Projects", active: route === "/projects" },
-    { href: "#/contact", label: "Contact", active: route === "/contact" },
+    { href: "/", label: "Overview", active: route === "/" },
+    { href: "/styles", label: "Styles", active: route === "/styles" },
+    { href: "/projects", label: "Projects", active: route === "/projects" },
+    { href: "/contact", label: "Contact", active: route === "/contact" },
   ];
 
   return (
     <header className={`site-header ${scrolled ? "is-scrolled" : ""}`}>
       <div className="container nav-shell">
-        <a href="#/" className="nav-brand" aria-label="Clipora home">
+        <a href="/" className="nav-brand" aria-label="Clipora home">
           <CliporaLogo />
         </a>
 
@@ -98,13 +98,13 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
 
           {user ? (
             <>
-              <a href="#/create" className="btn-primary btn-sm nav-cta">Create video</a>
+              <a href="/create" className="btn-primary btn-sm nav-cta">Create video</a>
               <UserMenu user={user} onLogout={onLogout} />
             </>
           ) : (
             <>
-              <a href="#/login" className="btn-secondary btn-sm nav-cta">Log in</a>
-              <a href="#/signup" className="btn-primary btn-sm nav-cta">Sign up</a>
+              <a href="/login" className="btn-secondary btn-sm nav-cta">Log in</a>
+              <a href="/signup" className="btn-primary btn-sm nav-cta">Sign up</a>
             </>
           )}
 
@@ -129,13 +129,13 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
           ))}
           {user ? (
             <>
-              <a href="#/create" className="btn-primary mobile-drawer-cta">Create video</a>
+              <a href="/create" className="btn-primary mobile-drawer-cta">Create video</a>
               <button type="button" className="btn-secondary mobile-drawer-cta" onClick={onLogout}>Log out</button>
             </>
           ) : (
             <>
-              <a href="#/signup" className="btn-primary mobile-drawer-cta">Sign up</a>
-              <a href="#/login" className="btn-secondary mobile-drawer-cta">Log in</a>
+              <a href="/signup" className="btn-primary mobile-drawer-cta">Sign up</a>
+              <a href="/login" className="btn-secondary mobile-drawer-cta">Log in</a>
             </>
           )}
         </div>

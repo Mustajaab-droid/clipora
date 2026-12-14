@@ -100,13 +100,13 @@ select {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--primary-solid);
   color: #ffffff;
   padding: 10px 18px;
 }
 
 .btn-primary:hover {
-  background: var(--primary-hover);
+  background: var(--primary-solid-hover);
 }
 
 .btn-secondary {
@@ -472,7 +472,7 @@ select {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--primary-solid);
   color: #fff;
   font-size: 0.82rem;
   font-weight: 600;
@@ -846,7 +846,7 @@ select {
   gap: 10px;
 }
 
-.footer-col h3 {
+.footer-col h2 {
   margin: 0 0 4px;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1003,8 +1003,8 @@ select {
 }
 
 .chip-btn.is-active {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
   color: #ffffff;
 }
 
@@ -3372,4 +3372,47 @@ select {
 
 .auth-legal a {
   color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- Accessibility: skip link and clearly visible keyboard focus ---- */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-solid);
+  color: #fff;
+  font-weight: 600;
+  transform: translateY(-160%);
+  transition: transform 0.15s;
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+main:focus {
+  outline: none;
+}
+
+.form-field input:focus-visible,
+.form-field textarea:focus-visible,
+.form-field select:focus-visible,
+.field input:focus-visible,
+.field textarea:focus-visible,
+.field select:focus-visible,
+.editor-title-input:focus-visible,
+.search-field:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+/* ---- Performance: sections below the first screen are laid out only when they come near the screen ---- */
+.landing-page > .section-block,
+.site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }

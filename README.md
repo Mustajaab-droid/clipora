@@ -94,7 +94,7 @@ Never commit or share `server/.env`.
 
 ## Accounts
 
-`/projects`, `/create` and `/editor/:id` need a login (`#/login`, `#/signup`). The landing page and `#/styles` stay public.
+`/projects`, `/create` and `/editor/:id` need a login (`/login`, `/signup`). The landing page and `/styles` stay public.
 
 - API: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`. Passwords are hashed with bcrypt; the browser sends `Authorization: Bearer <token>`.
 - Every project belongs to one user. `/api/projects`, `/api/ai` (except the public `GET /api/ai/voices` and `POST /api/ai/voice-preview`) and `/api/render` only see the logged-in user's projects. Another user's project answers 404.

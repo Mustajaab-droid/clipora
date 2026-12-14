@@ -85,7 +85,7 @@ export function createApp() {
 
   // Production: serve the built React app from the same origin as the API.
   if (existsSync(path.join(DIST_DIR, "index.html"))) {
-    app.use(express.static(DIST_DIR, { index: false }));
+    app.use(express.static(DIST_DIR, { index: false, redirect: false }));
     app.get(/^\/(?!api\/|assets\/|rendered\/).*/, (_req, res) => res.sendFile(path.join(DIST_DIR, "index.html")));
   }
 

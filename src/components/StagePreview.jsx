@@ -155,7 +155,7 @@ export function StagePreview({
         style={{ background: preset.gradient, "--shot-duration": `${duration}s` }}
       >
         {scene.imageUrl ? (
-          <img src={scene.imageUrl} alt="" className="stage-bg-image" />
+          <img src={scene.imageUrl} alt="" className="stage-bg-image" loading="lazy" decoding="async" />
         ) : (
           <>
             <SceneScenery presetId={preset.id} />

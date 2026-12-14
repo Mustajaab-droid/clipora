@@ -25,9 +25,9 @@ export function ForgotPasswordPage() {
     }
   }
 
-  return <main className="auth-page">
+  return <main id="main-content" className="auth-page">
     <div className="auth-card">
-      <a href="#/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
+      <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>Forgot your password?</h1>
       <p className="auth-lede">Enter your account email and we’ll send you a link to choose a new password.</p>
       <form className="auth-form" onSubmit={handleSubmit}>
@@ -42,7 +42,7 @@ export function ForgotPasswordPage() {
           {busy ? "Sending…" : "Send reset link"}
         </button>
       </form>
-      <p className="auth-switch"><a href="#/login">Back to log in</a></p>
+      <p className="auth-switch"><a href="/login">Back to log in</a></p>
     </div>
   </main>;
 }
@@ -74,16 +74,16 @@ export function ResetPasswordPage({ token }) {
     }
   }
 
-  return <main className="auth-page">
+  return <main id="main-content" className="auth-page">
     <div className="auth-card">
-      <a href="#/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
+      <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>{done ? "Password changed" : "Choose a new password"}</h1>
       {done ? <>
         <p className="auth-lede">Your password was changed and you were logged out everywhere else. Log in with your new password.</p>
-        <a href="#/login" className="btn-primary auth-submit">Go to log in</a>
+        <a href="/login" className="btn-primary auth-submit">Go to log in</a>
       </> : !token ? <>
         <p className="form-error" role="alert">This reset link is incomplete. Ask for a new link.</p>
-        <p className="auth-switch"><a href="#/forgot-password">Ask for a new link</a></p>
+        <p className="auth-switch"><a href="/forgot-password">Ask for a new link</a></p>
       </> : <>
         <form className="auth-form" onSubmit={handleSubmit}>
           <div className="form-field">
@@ -105,7 +105,7 @@ export function ResetPasswordPage({ token }) {
             {busy ? "Saving…" : "Save new password"}
           </button>
         </form>
-        <p className="auth-switch"><a href="#/forgot-password">Ask for a new link</a></p>
+        <p className="auth-switch"><a href="/forgot-password">Ask for a new link</a></p>
       </>}
     </div>
   </main>;

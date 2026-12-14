@@ -4,6 +4,7 @@ import { VIDEO_STYLES } from "../data/styles";
 import { motionLabel } from "../data/motion";
 import { IconChevronDown, IconChevronLeft, IconChevronRight, IconPause, IconPlay } from "../components/Icons";
 import { StagePreview } from "../components/StagePreview";
+import { LazyVideo } from "../components/LazyVideo";
 
 const SHOT_SECONDS = 3.6;
 
@@ -21,10 +22,10 @@ const STYLE_BEATS = {
     { image: "/videos/creepy-cartoon-916.jpg", narration: "Nobody on the street remembers moving in.", moment: { kind: "none" } },
   ],
   "ancient-rome": [
-    { image: "/styles/ancient-rome.webp", narration: "At dawn, a Roman baker pulls the first loaf from the oven.", moment: { kind: "none" } },
+    { image: "/images/styles/ancient-rome.webp", narration: "At dawn, a Roman baker pulls the first loaf from the oven.", moment: { kind: "none" } },
   ],
   "ancient-human": [
-    { image: "/styles/ancient-human.webp", narration: "Fresh tracks lead from the grass to the water.", moment: { kind: "none" } },
+    { image: "/images/styles/ancient-human.webp", narration: "Fresh tracks lead from the grass to the water.", moment: { kind: "none" } },
   ],
 };
 
@@ -93,7 +94,7 @@ function StyleTabs({ startHref }) {
           <div className="style-panel-meta">
             <span className="frame-meta">Shot {(beat % beats.length) + 1} of {beats.length} · {motionLabel(motion)} · {SHOT_SECONDS}s</span>
           </div>
-          <a href={startHref === "#/create" ? `#/create?style=${style.id}` : `#/signup?next=${encodeURIComponent(`/create?style=${style.id}`)}`} className="btn-secondary btn-sm">Start a {style.name.toLowerCase()} video</a>
+          <a href={startHref === "/create" ? `/create?style=${style.id}` : `/signup?next=${encodeURIComponent(`/create?style=${style.id}`)}`} className="btn-secondary btn-sm">Start a {style.name.toLowerCase()} video</a>
         </div>
 
         <div className="style-panel-stage">
@@ -121,20 +122,38 @@ export function LandingPage({ loggedIn = false }) {
   const [playing, setPlaying] = useState(true);
   const [openFaq, setOpenFaq] = useState(0);
   const heroVideoRef = useRef(null);
-  const startHref = loggedIn ? "#/create" : "#/signup?next=%2Fcreate";
+  // The hero shows its poster at once; the video file starts loading only after the page has loaded
+  // (or when Play is pressed, for visitors with data saver on).
+  const [heroReady, setHeroReady] = useState(false);
+  const startHref = loggedIn ? "/create" : "/signup?next=%2Fcreate";
 
   const total = HERO_CAROUSEL_ITEMS.length;
   const activeItem = HERO_CAROUSEL_ITEMS[activeIndex];
 
   useEffect(() => {
+    if (navigator.connection?.saveData) {
+      setPlaying(false);
+      return undefined;
+    }
+    let timer;
+    const start = () => { timer = setTimeout(() => setHeroReady(true), 600); };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("load", start);
+    };
+  }, []);
+
+  useEffect(() => {
     const el = heroVideoRef.current;
-    if (!el) return;
+    if (!el || !heroReady) return;
     if (playing) el.play().catch(() => {});
     else el.pause();
-  }, [activeIndex, playing]);
+  }, [activeIndex, playing, heroReady]);
 
   return (
-    <main className="landing-page">
+    <main id="main-content" className="landing-page">
       <section className="hero-split container">
         <div className="hero-split-copy">
           <span className="frame-meta">9:16 and 16:9 · Stickman animation and dark cartoon</span>
@@ -149,7 +168,7 @@ export function LandingPage({ loggedIn = false }) {
           </p>
           <div className="hero-ctas">
             <a href={startHref} className="btn-primary btn-lg">{loggedIn ? "Start a project" : "Create a free account"}</a>
-            <a href={loggedIn ? "#/projects" : "#/login"} className="btn-secondary btn-lg">{loggedIn ? "Open projects" : "Log in"}</a>
+            <a href={loggedIn ? "/projects" : "/login"} className="btn-secondary btn-lg">{loggedIn ? "Open projects" : "Log in"}</a>
           </div>
         </div>
 
@@ -158,18 +177,21 @@ export function LandingPage({ loggedIn = false }) {
             <video
               ref={heroVideoRef}
               key={activeItem.id}
-              src={activeItem.video}
+              src={heroReady ? activeItem.video : undefined}
               poster={activeItem.poster}
               autoPlay={playing}
               muted
               loop
               playsInline
-              preload="metadata"
+              preload="none"
+              width={480}
+              height={854}
+              aria-label={`Sample video: ${activeItem.label}`}
               className="hero-stage-video"
             />
             <div className="hero-stage-hud">
               <span className="stage-hud-tag">{activeItem.label}</span>
-              <button type="button" className="stage-hud-play" onClick={() => setPlaying((p) => !p)}
+              <button type="button" className="stage-hud-play" onClick={() => { setHeroReady(true); setPlaying((p) => !p); }}
                 aria-label={playing ? "Pause preview" : "Play preview"}>
                 {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
               </button>
@@ -217,7 +239,7 @@ export function LandingPage({ loggedIn = false }) {
           {MARQUEE_TEMPLATES.map((tpl) => (
             <a key={tpl.title} href={startHref} className="wide-clip-card">
               <div className="wide-clip-media">
-                <video src={tpl.video} autoPlay muted loop playsInline preload="metadata" className="marquee-video-el" />
+                <LazyVideo src={tpl.video} className="marquee-video-el" width={480} height={270} />
               </div>
               <div className="wide-clip-meta">
                 <strong>{tpl.title}</strong>
@@ -256,7 +278,7 @@ export function LandingPage({ loggedIn = false }) {
             <p>Free to run: Groq or Gemini, Cloudflare Workers AI, Edge voices and FFmpeg.</p>
             <div className="hero-ctas">
               <a href={startHref} className="btn-primary btn-lg">{loggedIn ? "Start a project" : "Create a free account"}</a>
-              <a href="#/styles" className="btn-secondary btn-lg">Browse styles</a>
+              <a href="/styles" className="btn-secondary btn-lg">Browse styles</a>
             </div>
           </div>
         </div>

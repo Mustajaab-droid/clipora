@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   createProjectApi,
   deleteProjectApi,
@@ -16,31 +16,91 @@ import { Navbar } from "./components/Navbar";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { VerifyEmailPage } from "./components/AuthForm";
-import { ContactPage } from "./pages/ContactPage";
-import { CreateProjectPage } from "./pages/CreateProjectPage";
-import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
-import { PrivacyPage, TermsPage } from "./pages/LegalPages";
-import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { StylesPage } from "./pages/StylesPage";
+import { handleLinkClick, listenToLocation, navigate, readLocation, upgradeHashUrl } from "./router";
+import { DEFAULT_SITE_URL, pageMeta } from "./seo";
 
-// Pages that also have a real address without "#" (Google's consent screen links to them).
-const PATH_PAGES = new Set(["/privacy", "/terms"]);
+// Pages other than the home page load their code when first opened, so the home page loads faster.
+const named = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
+const ContactPage = named(() => import("./pages/ContactPage"), "ContactPage");
+const CreateProjectPage = named(() => import("./pages/CreateProjectPage"), "CreateProjectPage");
+const EditorPage = named(() => import("./pages/EditorPage"), "EditorPage");
+const PrivacyPage = named(() => import("./pages/LegalPages"), "PrivacyPage");
+const TermsPage = named(() => import("./pages/LegalPages"), "TermsPage");
+const ForgotPasswordPage = named(() => import("./pages/PasswordResetPages"), "ForgotPasswordPage");
+const ResetPasswordPage = named(() => import("./pages/PasswordResetPages"), "ResetPasswordPage");
+const ProjectsPage = named(() => import("./pages/ProjectsPage"), "ProjectsPage");
+const StylesPage = named(() => import("./pages/StylesPage"), "StylesPage");
 
-// "#/login?next=%2Fprojects" -> { path: "/login", params }. Without a hash, /privacy and /terms are read from the path.
-function readHash() {
-  const pathname = window.location.pathname.replace(/\/+$/, "");
-  const raw = window.location.hash.slice(1) || (PATH_PAGES.has(pathname) ? pathname : "/");
-  const [path, query = ""] = raw.split("?");
-  return { path: path || "/", params: new URLSearchParams(query) };
+// Old "#/..." links (bookmarks, emails sent before paths were used) open the matching path.
+upgradeHashUrl();
+
+// Only same-site paths are followed after login ("//other.site" would leave Clipora).
+const safeNext = next => (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "");
+
+const SITE_URL = (import.meta.env.VITE_SITE_URL || DEFAULT_SITE_URL).replace(/\/+$/, "");
+
+// Structured data for search engines, added on the home page only.
+const HOME_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Clipora",
+  url: SITE_URL + "/",
+  image: SITE_URL + "/og-image.jpg",
+  applicationCategory: "MultimediaApplication",
+  operatingSystem: "Web browser",
+  description: pageMeta("/").description,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  inLanguage: "en",
+  creator: [
+    { "@type": "Person", name: "Muhammad Mustajaab Ul Haq" },
+    { "@type": "Person", name: "Muhammad Zain Saeed" },
+  ],
+  sourceOrganization: { "@type": "CollegeOrUniversity", name: "COMSATS University Islamabad" },
+};
+
+function setHeadTag(selector, create, attributes) {
+  let element = document.head.querySelector(selector);
+  if (!attributes) return element?.remove();
+  if (!element) {
+    element = document.createElement(create);
+    document.head.appendChild(element);
+  }
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  return element;
+}
+
+// Title, description, canonical address and indexing rule for the page that is open.
+function applyPageMeta(path) {
+  const meta = pageMeta(path);
+  const url = SITE_URL + (path === "/" ? "/" : path);
+  document.title = meta.title;
+  setHeadTag('meta[name="description"]', "meta", { name: "description", content: meta.description });
+  setHeadTag('meta[name="robots"]', "meta", { name: "robots", content: meta.index ? "index, follow" : "noindex" });
+  setHeadTag('link[rel="canonical"]', "link", meta.index ? { rel: "canonical", href: url } : null);
+  setHeadTag('meta[property="og:url"]', "meta", { property: "og:url", content: meta.index ? url : SITE_URL + "/" });
+  setHeadTag('meta[property="og:title"]', "meta", { property: "og:title", content: meta.title });
+  setHeadTag('meta[name="twitter:title"]', "meta", { name: "twitter:title", content: meta.title });
+  const jsonLd = setHeadTag("script#home-structured-data", "script", path === "/" ? { id: "home-structured-data", type: "application/ld+json" } : null);
+  if (jsonLd) jsonLd.textContent = JSON.stringify(HOME_JSON_LD);
+}
+
+// "Skip to content": moves keyboard focus past the navigation to the page's main area
+// (every page's <main> has id="main-content").
+function skipToContent(event) {
+  const main = document.getElementById("main-content");
+  if (!main) return;
+  event.preventDefault();
+  main.setAttribute("tabindex", "-1");
+  main.focus();
+  main.scrollIntoView();
 }
 
 const isProtected = path => path === "/projects" || path === "/create" || path.startsWith("/create/") || path.startsWith("/editor/");
 const time = project => new Date(project?.updatedAt || 0).getTime();
 
 export function App() {
-  const [{ path, params }, setLocation] = useState(readHash);
+  const [{ path, params }, setLocation] = useState(readLocation);
   const [theme, setTheme] = useState(readTheme);
   const [session, setSession] = useState(readSession);
   const user = session?.user || null;
@@ -61,26 +121,30 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    function onHashChange() {
-      // Leaving /privacy or /terms through a "#/..." link: drop the old path from the address bar.
-      if (window.location.pathname !== "/" && window.location.hash) {
-        window.history.replaceState(window.history.state, "", "/" + window.location.hash);
-      }
-      setLocation(readHash());
+    applyPageMeta(path);
+  }, [path]);
+
+  // Page changes: internal links, back/forward and navigate().
+  useEffect(() => {
+    const stop = listenToLocation(() => {
+      setLocation(readLocation());
       window.scrollTo({ top: 0, behavior: "instant" });
-    }
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
+    });
+    document.addEventListener("click", handleLinkClick);
+    return () => {
+      stop();
+      document.removeEventListener("click", handleLinkClick);
+    };
   }, []);
 
   // Any 401 from the API (expired or invalid token) logs out and returns to the login page.
   useEffect(() => {
     setUnauthorizedHandler(message => {
       setSession(null);
-      const current = readHash().path;
+      const current = readLocation().path;
       if (current !== "/login" && current !== "/signup") {
         const next = isProtected(current) ? `?next=${encodeURIComponent(current)}` : "";
-        window.location.hash = `/login${next}`;
+        navigate(`/login${next}`);
       }
       if (message) setStorageError(message);
     });
@@ -103,10 +167,10 @@ export function App() {
   useEffect(() => {
     if (isProtected(path) && !user) {
       const query = params.toString();
-      window.location.replace(`#/login?next=${encodeURIComponent(query ? path + "?" + query : path)}`);
+      navigate(`/login?next=${encodeURIComponent(query ? path + "?" + query : path)}`, { replace: true });
     } else if ((path === "/login" || path === "/signup") && user) {
       const next = params.get("next");
-      window.location.replace("#" + (next && next.startsWith("/") ? next : "/projects"));
+      navigate(safeNext(next) || "/projects", { replace: true });
     }
   }, [path, params, user]);
 
@@ -310,7 +374,7 @@ export function App() {
     setLocation({ path: "/", params: new URLSearchParams() });
     setSession(null);
     setSaveStates({});
-    window.location.hash = "/";
+    navigate("/");
   }
 
   const editorId = path.match(/^\/editor\/([^/]+)$/)?.[1];
@@ -322,7 +386,7 @@ export function App() {
 
   let content;
   if (isProtected(path) && !user) {
-    content = <main className="page-loading" aria-busy="true" />;
+    content = <main id="main-content" className="page-loading" aria-busy="true" />;
   } else if (path === "/") {
     content = <LandingPage loggedIn={Boolean(user)} />;
   } else if (path === "/styles") {
@@ -361,7 +425,7 @@ export function App() {
         initialStyle={params.get("style")}
         recentOpenings={projects.slice(0, 5).map(p => p.scenes[0]?.narration).filter(Boolean)}
         onCreate={project => {
-          if (handleSaveProject(project)) window.location.hash = `/editor/${project.id}`;
+          if (handleSaveProject(project)) navigate(`/editor/${project.id}`);
         }}
       />
     );
@@ -381,22 +445,23 @@ export function App() {
     );
   } else if ((editorId || recutId) && !loaded) {
     content = (
-      <main className="page-loading" aria-busy="true">
+      <main id="main-content" className="page-loading" aria-busy="true">
         <p>Loading project…</p>
       </main>
     );
   } else {
     content = (
-      <main className="container page-wrap empty-state">
+      <main id="main-content" className="container page-wrap empty-state">
         <h1>{editorId || recutId ? "Project not found" : "Page not found"}</h1>
         <p>{editorId || recutId ? "This project does not exist in your account." : "The page you asked for does not exist."}</p>
-        <a href="#/projects" className="btn-primary">Back to projects</a>
+        <a href="/projects" className="btn-primary">Back to projects</a>
       </main>
     );
   }
 
   return (
     <div className={`app-shell ${isEditor && activeProject ? "is-editor" : ""}`}>
+      <a href="#main-content" className="skip-link" onClick={skipToContent}>Skip to content</a>
       {!isEditor && (
         <Navbar
           route={path}
@@ -414,7 +479,7 @@ export function App() {
           </div>
         </div>
       )}
-      {content}
+      <Suspense fallback={<main id="main-content" className="page-loading" aria-busy="true" />}>{content}</Suspense>
       {!isEditor && !isAuthPage && <Footer />}
       <ChatWidget hidden={isEditor} user={user} />
     </div>

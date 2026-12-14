@@ -19,6 +19,9 @@
   /* Single Accent: Cobalt Ink */
   --primary: #1d4ed8;
   --primary-hover: #1e40af;
+  /* Solid blue behind white text (buttons, badges); same as --primary in light mode. */
+  --primary-solid: #1d4ed8;
+  --primary-solid-hover: #1e40af;
   --primary-soft: rgba(29, 78, 216, 0.09);
   --emerald: #0f766e;
   --emerald-soft: rgba(15, 118, 110, 0.1);
@@ -53,12 +56,15 @@
   --panel: #25282d;
   --ink: #f3f2ef;
   --ink-soft: #c9c7c0;
-  --muted: #8f8d86;
+  --muted: #a3a19a;
   --line: rgba(243, 242, 239, 0.08);
   --line-strong: rgba(243, 242, 239, 0.16);
 
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
+  /* Lighter blue for text and accents on dark surfaces; a deeper blue behind white text (both pass WCAG AA). */
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-solid: #2563eb;
+  --primary-solid-hover: #1d4ed8;
   --primary-soft: rgba(59, 130, 246, 0.14);
 
   --showcase-bg: #0e0f11;

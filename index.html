@@ -3,18 +3,60 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clipora — Turn a topic into an animated faceless short</title>
+    <meta
+      name="description"
+      content="Clipora turns a topic or your own script into a narrated, animated short video: a locked cast, fast 3–4 second beats, camera motion and captions, exported as an MP4. Free to use."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
     <meta name="theme-color" content="#faf9f6" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!-- Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Clipora — Animated Faceless Shorts Studio</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Sharing previews (Open Graph and Twitter / X) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Clipora" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:title" content="Clipora — Turn a topic into an animated faceless short" />
+    <meta
+      property="og:description"
+      content="Script, storyboard, voiceover and camera motion, exported as an MP4. Stickman explainers, dark cartoons and history shorts."
+    />
+    <meta property="og:image" content="%VITE_SITE_URL%/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Clipora: turn a topic into an animated short, with three sample video frames" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Clipora — Turn a topic into an animated faceless short" />
+    <meta
+      name="twitter:description"
+      content="Script, storyboard, voiceover and camera motion, exported as an MP4. Stickman explainers, dark cartoons and history shorts."
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/og-image.jpg" />
+    <meta name="twitter:image:alt" content="Clipora: turn a topic into an animated short, with three sample video frames" />
+
+    <!-- Font: loaded without blocking the first paint; the system font shows until it arrives. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" />
+    </noscript>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Clipora needs JavaScript to run. Please turn it on and reload the page.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

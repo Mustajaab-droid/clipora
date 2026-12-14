@@ -44,7 +44,9 @@ export async function sendEmail(email, subject, textContent, label, { replyTo } 
 
 export async function sendVerificationEmail(email, token) {
   const { url } = verificationSettings();
-  url.hash = "/verify-email?token=" + encodeURIComponent(token);
+  url.pathname = "/verify-email";
+  url.search = "?token=" + encodeURIComponent(token);
+  url.hash = "";
   return sendEmail(email, "Verify your Clipora email", "Verify your Clipora email within 30 minutes.\n\n" + url.href +
     "\n\nIf you did not sign up for Clipora, you can ignore this email.", "verification");
 }
@@ -57,7 +59,9 @@ export function newPasswordResetChallenge() {
 
 export async function sendPasswordResetEmail(email, token) {
   const { url } = verificationSettings();
-  url.hash = "/reset-password?token=" + encodeURIComponent(token);
+  url.pathname = "/reset-password";
+  url.search = "?token=" + encodeURIComponent(token);
+  url.hash = "";
   return sendEmail(email, "Reset your Clipora password", "Someone asked to reset the password of your Clipora account. " +
     "Open this link within 1 hour to choose a new password:\n\n" + url.href +
     "\n\nIf you did not ask for this, you can ignore this email. Your password stays the same.", "password reset");

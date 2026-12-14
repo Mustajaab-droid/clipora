@@ -6,7 +6,7 @@ export function Footer() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <div className="footer-brand-col">
-          <a href="#/" aria-label="Clipora home">
+          <a href="/" aria-label="Clipora home">
             <CliporaLogo />
           </a>
           <p className="footer-tagline">
@@ -18,21 +18,21 @@ export function Footer() {
 
         <div className="footer-cols">
           <div className="footer-col">
-            <h3>Studio</h3>
-            <a href="#/projects">Projects</a>
-            <a href="#/create">New video</a>
-            <a href="#/styles">Styles</a>
+            <h2>Studio</h2>
+            <a href="/projects">Projects</a>
+            <a href="/create">New video</a>
+            <a href="/styles">Styles</a>
           </div>
           <div className="footer-col">
-            <h3>Styles</h3>
-            <a href="#/styles">Stickman animation</a>
-            <a href="#/styles">Dark cartoon</a>
+            <h2>Styles</h2>
+            <a href="/styles">Stickman animation</a>
+            <a href="/styles">Dark cartoon</a>
           </div>
           <div className="footer-col">
-            <h3>Account</h3>
-            <a href="#/login">Log in</a>
-            <a href="#/signup">Sign up</a>
-            <a href="#/contact">Contact us</a>
+            <h2>Account</h2>
+            <a href="/login">Log in</a>
+            <a href="/signup">Sign up</a>
+            <a href="/contact">Contact us</a>
           </div>
         </div>
       </div>

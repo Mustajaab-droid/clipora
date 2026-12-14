@@ -62,7 +62,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
   const syncLabel = syncMode === "mongodb" || syncMode === "file" ? "" : syncMode === "checking" ? " · Syncing…" : " · Offline: changes saved in this browser";
 
   return (
-    <main className="container page-wrap">
+    <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
           <span className="eyebrow">Projects</span>
@@ -72,7 +72,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
           </p>
         </div>
         <div className="header-btn-group">
-          <a href="#/create" className="btn-primary">
+          <a href="/create" className="btn-primary">
             <IconPlus size={15} />
             <span>New video</span>
           </a>
@@ -103,7 +103,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
               <IconSparkles size={15} />
               <span>Open sample story</span>
             </button>
-            <a href="#/create" className="btn-primary">Create your first video</a>
+            <a href="/create" className="btn-primary">Create your first video</a>
           </div>
         </div>
       ) : filtered.length === 0 ? (
@@ -119,7 +119,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
             const confirming = confirmId === project.id;
             return (
               <article key={project.id} className={`project-card ${confirming ? "is-confirming" : ""}`}>
-                <a href={`#/editor/${project.id}`} className="project-thumb-link" aria-label={`Open ${project.title}`}>
+                <a href={`/editor/${project.id}`} className="project-thumb-link" aria-hidden="true" tabIndex={-1}>
                   <Thumbnail project={project} />
                   <span className="project-duration-pill">{formatClock(getTotalDuration(project.scenes))}</span>
                 </a>
@@ -132,7 +132,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
                     </span>
                   </div>
 
-                  <a href={`#/editor/${project.id}`} className="project-title-link">
+                  <a href={`/editor/${project.id}`} className="project-title-link">
                     <h2>{project.title}</h2>
                   </a>
                   <p className="project-topic">{project.topic}</p>
@@ -157,7 +157,7 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
                           title="Delete" aria-label={`Delete ${project.title}`}>
                           <IconTrash />
                         </button>
-                        <a href={`#/editor/${project.id}`} className="icon-action-btn" title="Open editor" aria-label={`Open ${project.title} in the editor`}>
+                        <a href={`/editor/${project.id}`} className="icon-action-btn" title="Open editor" aria-label={`Open ${project.title} in the editor`}>
                           <IconArrowRight size={14} />
                         </a>
                       </div>

@@ -444,7 +444,8 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
   const exportSize = isLandscape ? "1920×1080" : "1080×1920";
 
   return (
-    <main className={`editor studio ${isLandscape ? "is-landscape" : "is-portrait"}`}>
+    <main id="main-content" className={`editor studio ${isLandscape ? "is-landscape" : "is-portrait"}`}>
+      <h1 className="visually-hidden">Editing {project.title || "your video"}</h1>
       <audio ref={audioRef} preload="none" onEnded={() => {
         if (selectedIndex + 1 >= project.scenes.length) setPlaying(false);
         else setSelectedId(project.scenes[selectedIndex + 1].id);
@@ -454,7 +455,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
       {/* Single studio toolbar: the marketing navbar is hidden in the editor. */}
       <header className="studio-toolbar">
         <div className="studio-toolbar-start">
-          <a href="#/projects" className="studio-back">
+          <a href="/projects" className="studio-back">
             <IconChevronLeft size={16} />
             <span>Projects</span>
           </a>
@@ -547,7 +548,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
           <div className="editor-pane-head">
             <h2>Scenes <span>{project.scenes.length}</span></h2>
             <div className="pane-actions">
-              {project.scenes.some(item => item.duration > 5) && <a className="link-button" href={"#/create/" + project.id}>Recut</a>}
+              {project.scenes.some(item => item.duration > 5) && <a className="link-button" href={"/create/" + project.id}>Recut</a>}
               <button type="button" className="toolbar-icon-btn" onClick={addScene} disabled={recordingBusy} aria-label="Add scene after selected" title="Add scene">
                 <IconPlus size={15} />
               </button>
@@ -641,7 +642,7 @@ export function EditorPage({ project, onSave, onSaveNow, saveState = "saved", sa
 
           <div className="editor-inspector-nav" role="tablist" aria-label="Inspector panels">
             {[["shot", "Shot"], ["image", "Image"], ["audio", "Audio"]].map(([key, label]) =>
-              <button key={key} type="button" role="tab" aria-selected={inspector === key} aria-pressed={inspector === key}
+              <button key={key} type="button" role="tab" aria-selected={inspector === key}
                 onClick={() => setInspector(key)}>{label}</button>)}
           </div>
           <div className="inspector-scroll">

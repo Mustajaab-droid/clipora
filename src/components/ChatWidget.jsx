@@ -17,7 +17,10 @@ function loadChatwoot() {
       script.src = `${BASE_URL}/packs/js/sdk.js`;
       script.async = true;
       script.onload = () => window.chatwootSDK?.run({ websiteToken: TOKEN, baseUrl: BASE_URL });
-      document.body.appendChild(script);
+      // Added a few seconds after the page has loaded, so the chat never slows down the first view.
+      const add = () => setTimeout(() => document.body.appendChild(script), 3000);
+      if (document.readyState === "complete") add();
+      else window.addEventListener("load", add, { once: true });
     });
   }
   return readyPromise;

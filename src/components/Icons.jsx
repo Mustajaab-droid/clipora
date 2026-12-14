@@ -4,7 +4,7 @@ export function CliporaLogo({ className = "" }) {
   return (
     <span className={`clipora-logo ${className}`}>
       <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <rect width="32" height="32" rx="9" fill="var(--primary)" />
+        <rect width="32" height="32" rx="9" fill="var(--primary-solid)" />
         <path
           d="M12.5 10.2C12.5 9.3 13.5 8.75 14.3 9.2L22.5 14C23.3 14.45 23.3 15.55 22.5 16L14.3 20.8C13.5 21.25 12.5 20.7 12.5 19.8V10.2Z"
           fill="#ffffff"
