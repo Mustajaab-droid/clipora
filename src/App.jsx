@@ -20,13 +20,18 @@ import { ContactPage } from "./pages/ContactPage";
 import { CreateProjectPage } from "./pages/CreateProjectPage";
 import { EditorPage } from "./pages/EditorPage";
 import { LandingPage } from "./pages/LandingPage";
+import { PrivacyPage, TermsPage } from "./pages/LegalPages";
 import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordResetPages";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { StylesPage } from "./pages/StylesPage";
 
-// "#/login?next=%2Fprojects" -> { path: "/login", params }
+// Pages that also have a real address without "#" (Google's consent screen links to them).
+const PATH_PAGES = new Set(["/privacy", "/terms"]);
+
+// "#/login?next=%2Fprojects" -> { path: "/login", params }. Without a hash, /privacy and /terms are read from the path.
 function readHash() {
-  const raw = window.location.hash.slice(1) || "/";
+  const pathname = window.location.pathname.replace(/\/+$/, "");
+  const raw = window.location.hash.slice(1) || (PATH_PAGES.has(pathname) ? pathname : "/");
   const [path, query = ""] = raw.split("?");
   return { path: path || "/", params: new URLSearchParams(query) };
 }
@@ -57,6 +62,10 @@ export function App() {
 
   useEffect(() => {
     function onHashChange() {
+      // Leaving /privacy or /terms through a "#/..." link: drop the old path from the address bar.
+      if (window.location.pathname !== "/" && window.location.hash) {
+        window.history.replaceState(window.history.state, "", "/" + window.location.hash);
+      }
       setLocation(readHash());
       window.scrollTo({ top: 0, behavior: "instant" });
     }
@@ -320,6 +329,10 @@ export function App() {
     content = <StylesPage />;
   } else if (path === "/verify-email") {
     content = <VerifyEmailPage key={params.get("token")} token={params.get("token")} />;
+  } else if (path === "/privacy") {
+    content = <PrivacyPage />;
+  } else if (path === "/terms") {
+    content = <TermsPage />;
   } else if (path === "/contact") {
     content = <ContactPage key={userId} user={user} />;
   } else if (path === "/forgot-password") {

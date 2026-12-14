@@ -39,6 +39,10 @@ export function Footer() {
 
       <div className="container footer-bottom">
         <span>© {new Date().getFullYear()} Clipora Studio</span>
+        <nav className="footer-legal" aria-label="Legal">
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+        </nav>
         <span>9:16 and 16:9 · English narration</span>
       </div>
     </footer>

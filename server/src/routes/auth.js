@@ -2,11 +2,12 @@ import crypto from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { requireAuth, signToken } from "../middleware/auth.js";
-import { consumePasswordReset, consumeVerification, createUser, findUserByEmail, publicUser, setPasswordReset, updateVerification } from "../storage/userRepository.js";
+import { consumePasswordReset, consumeVerification, createUser, findUserByEmail, linkGoogleAccount, publicUser, setPasswordReset, updateVerification } from "../storage/userRepository.js";
 import {
   hashVerificationToken, newPasswordResetChallenge, newVerificationChallenge, sendPasswordResetEmail, sendVerificationEmail,
   verificationEnabled, verificationSettings,
 } from "../services/verificationEmail.js";
+import { googleClientId, verifyGoogleToken } from "../services/googleAuth.js";
 import { claimUnownedProjects } from "../storage/projectRepository.js";
 
 const router = Router();
@@ -99,6 +100,47 @@ router.post("/resend-verification", async (req, res, next) => {
     if (!(await updateVerification(user.id, challenge))) return res.json({ verified: true });
     if (!(await sendVerificationEmail(email, token))) return res.status(503).json({ error: "Could not send the verification email. Try again later." });
     return res.json({ sent: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// A random password nobody knows: Google-only accounts can still set one later with "Forgot password".
+const unusablePassword = () => bcrypt.hash(crypto.randomBytes(32).toString("base64url"), BCRYPT_ROUNDS);
+
+// POST /api/auth/google { credential }: the ID token from Google's sign-in button.
+router.post("/google", async (req, res, next) => {
+  try {
+    if (!googleClientId()) return res.status(503).json({ error: "Google sign-in is not available." });
+    const credential = req.body?.credential;
+    if (typeof credential !== "string" || !credential || credential.length > 4096) return res.status(400).json({ error: "Google sign-in failed. Please try again." });
+    const google = await verifyGoogleToken(credential);
+    if (!google || !EMAIL.test(google.email) || google.email.length > 254) {
+      return res.status(401).json({ error: "Google could not confirm this account. Please try again." });
+    }
+
+    let user = await findUserByEmail(google.email);
+    if (!user) {
+      const name = (google.name.trim().replace(/\s+/g, " ") || google.email.split("@")[0]).slice(0, 60);
+      try {
+        const created = await createUser({
+          id: crypto.randomUUID(), name, email: google.email, passwordHash: await unusablePassword(), googleId: google.googleId, emailVerified: true,
+        });
+        user = created.user;
+        if (created.isFirst) {
+          const claimed = await claimUnownedProjects(user.id);
+          if (claimed) console.log(`[auth] Assigned ${claimed} existing project(s) to the first account.`);
+        }
+      } catch (error) {
+        if (error.status !== 409) throw error;
+        user = await findUserByEmail(google.email); // Created at the same moment by another request.
+      }
+    }
+    if (user.googleId !== google.googleId || user.emailVerified === false) {
+      // An unverified account's password may have been set by someone else, so it is replaced.
+      user = await linkGoogleAccount(user.id, google.googleId, user.emailVerified === false ? await unusablePassword() : undefined);
+    }
+    return res.json(session(user));
   } catch (error) {
     return next(error);
   }

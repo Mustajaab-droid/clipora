@@ -2289,24 +2289,10 @@ select {
   text-align: center;
 }
 
-.auth-google {
+.google-button {
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 10px;
-  width: 100%;
   min-height: 44px;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: #1f1f1f;
-  background: #fff;
-  font: inherit;
-  font-weight: 600;
-}
-
-.auth-google:disabled {
-  cursor: not-allowed;
 }
 
 .auth-divider {
@@ -3246,6 +3232,8 @@ select {
   .nav-brand,
   .auth-brand,
   .footer-brand-col > a,
+  .footer-legal a,
+  .auth-legal a,
   .auth-switch a,
   a.field-hint,
   .link-button,
@@ -3328,4 +3316,60 @@ select {
   .auth-page {
     padding-bottom: 96px;
   }
+}
+
+/* Sign-up note and the Privacy / Terms pages */
+.auth-legal {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.footer-legal a {
+  color: inherit;
+}
+
+.footer-legal a:hover {
+  color: var(--ink);
+}
+
+.legal-doc {
+  max-width: 760px;
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.legal-doc h2 {
+  margin: 36px 0 10px;
+  font-size: 1.25rem;
+}
+
+.legal-doc p,
+.legal-doc ul {
+  margin: 0 0 14px;
+}
+
+.legal-doc li + li {
+  margin-top: 8px;
+}
+
+.legal-doc .legal-intro {
+  font-size: 1.08rem;
+}
+
+.legal-doc a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-legal a {
+  color: var(--primary);
 }

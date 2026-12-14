@@ -32,3 +32,7 @@ export function resetPasswordApi(token, password) {
 export function contactApi(message) {
   return apiFetch("/api/contact", { method: "POST", json: message, auth: false, timeoutMs: 20000 });
 }
+
+export function googleLoginApi(credential) {
+  return apiFetch("/api/auth/google", { method: "POST", json: { credential }, auth: false, timeoutMs: 20000 });
+}

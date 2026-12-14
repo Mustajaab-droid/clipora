@@ -74,6 +74,24 @@ export async function consumePasswordReset(hash, passwordHash, now = Date.now())
   });
 }
 
+// Links a Google account to an existing user and marks the email verified (Google checked it).
+// `passwordHash`, when given, replaces the password: used when the account was never verified, so a
+// password chosen by someone else for this email stops working.
+export async function linkGoogleAccount(id, googleId, passwordHash) {
+  const set = { googleId, emailVerified: true, ...(passwordHash ? { passwordHash } : {}) };
+  if (isMongo()) {
+    return strip(await UserModel.findOneAndUpdate({ id }, { $set: set, $unset: { verificationHash: "", verificationExpiresAt: "" } },
+      { returnDocument: "after" }).lean());
+  }
+  return userStore.update(list => {
+    const match = list.find(user => user.id === id);
+    if (!match) return { list, result: null };
+    const { verificationHash: _verificationHash, verificationExpiresAt: _verificationExpiresAt, ...rest } = match;
+    const saved = { ...rest, ...set, updatedAt: new Date().toISOString() };
+    return { list: list.map(user => user.id === id ? saved : user), result: saved };
+  });
+}
+
 // Returns { user, isFirst }. `isFirst` is true for the very first account on this server.
 export async function createUser(user) {
   const now = new Date().toISOString();

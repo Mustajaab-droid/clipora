@@ -258,3 +258,139 @@ test("forgot password answers 503 for every email while email delivery is not se
   const res = await call("POST", "/api/auth/forgot-password", { body: { email: "alice@example.com" } });
   assert.equal(res.status, 503);
 });
+
+// The Google tests use their own server, so the login rate limit starts from zero.
+let googleBase;
+let googleServer;
+after(() => googleServer?.close());
+async function gcall(method, url, options = {}) {
+  if (!googleBase) {
+    googleServer = createApp().listen(0);
+    await new Promise(resolve => googleServer.once("listening", resolve));
+    googleBase = `http://127.0.0.1:${googleServer.address().port}`;
+  }
+  const { body, token } = options;
+  return fetch(googleBase + url, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+test("Google sign-in creates or links accounts, checks the audience and verified email, and returns a normal session", async () => {
+  const { setGoogleClientForTests, googleClientId } = await import("../src/services/googleAuth.js");
+  const tokens = {
+    newUser: { sub: "g-new", aud: googleClientId(), email: "New.Person@Gmail.com", email_verified: true, name: "  New   Person " },
+    alice: { sub: "g-alice", aud: googleClientId(), email: "alice@example.com", email_verified: true, name: "Alice G" },
+    unverifiedEmail: { sub: "g-x", aud: googleClientId(), email: "x@example.com", email_verified: false, name: "X" },
+    otherApp: { sub: "g-y", aud: "someone-else.apps.googleusercontent.com", email: "y@example.com", email_verified: true, name: "Y" },
+    taken: { sub: "g-taken", aud: googleClientId(), email: "taken@example.com", email_verified: true, name: "Real Owner" },
+  };
+  const audiences = [];
+  setGoogleClientForTests({
+    async verifyIdToken({ idToken, audience }) {
+      audiences.push(audience);
+      if (!tokens[idToken]) throw new Error("Wrong number of segments");
+      return { getPayload: () => tokens[idToken] };
+    },
+  });
+  const google = credential => gcall("POST", "/api/auth/google", { body: { credential } });
+  const readUsers = async () => JSON.parse(await fs.readFile(path.join(dataDir, "users.json"), "utf8"));
+  try {
+    // New user: created verified, with the Google name and no usable password.
+    const created = await google("newUser");
+    assert.equal(created.status, 200);
+    const session = await created.json();
+    assert.equal(session.user.email, "new.person@gmail.com");
+    assert.equal(session.user.name, "New Person");
+    assert.deepEqual(Object.keys(session.user).sort(), ["email", "id", "name"]);
+    assert.equal((await gcall("GET", "/api/auth/me", { token: session.token })).status, 200);
+    const stored = (await readUsers()).find(user => user.email === "new.person@gmail.com");
+    assert.equal(stored.googleId, "g-new");
+    assert.equal(stored.emailVerified, true);
+    assert.ok(stored.passwordHash.startsWith("$2"));
+    assert.equal(audiences.at(-1), googleClientId());
+    // Signing in again finds the same account.
+    assert.equal((await (await google("newUser")).json()).user.id, session.user.id);
+
+    // Existing password account: linked, and the old password keeps working.
+    const linked = await google("alice");
+    assert.equal(linked.status, 200);
+    assert.equal((await linked.json()).user.id, alice.user.id);
+    assert.equal((await readUsers()).find(user => user.id === alice.user.id).googleId, "g-alice");
+    assert.equal((await gcall("POST", "/api/auth/login", { body: { email: "alice@example.com", password: "correct-horse" } })).status, 200);
+
+    // Unverified account made by someone else with this email: Google verifies it and the unknown password stops working.
+    const users = await readUsers();
+    users.push({ id: "taken-id", name: "Squatter", email: "taken@example.com", passwordHash: users[0].passwordHash, emailVerified: false,
+      verificationHash: "abc", verificationExpiresAt: Date.now() + 60000 });
+    await fs.writeFile(path.join(dataDir, "users.json"), JSON.stringify(users));
+    assert.equal((await google("taken")).status, 200);
+    const taken = (await readUsers()).find(user => user.id === "taken-id");
+    assert.equal(taken.emailVerified, true);
+    assert.equal(taken.verificationHash, undefined);
+    assert.notEqual(taken.passwordHash, users[0].passwordHash);
+
+    // Refused: unverified Google email, a token for another app, a forged token, no token.
+    assert.equal((await google("unverifiedEmail")).status, 401);
+    assert.equal((await google("otherApp")).status, 401);
+    assert.equal((await google("forged")).status, 401);
+    assert.equal((await gcall("POST", "/api/auth/google", { body: {} })).status, 400);
+    assert.equal((await readUsers()).some(user => ["x@example.com", "y@example.com"].includes(user.email)), false);
+  } finally {
+    setGoogleClientForTests(null);
+  }
+});
+
+test("Google sign-in respects the session version and Google-only users can set a password with Forgot password", async () => {
+  const { setGoogleClientForTests, googleClientId } = await import("../src/services/googleAuth.js");
+  setGoogleClientForTests({
+    async verifyIdToken() {
+      return { getPayload: () => ({ sub: "g-new", aud: googleClientId(), email: "new.person@gmail.com", email_verified: true, name: "New Person" }) };
+    },
+  });
+  process.env.BREVO_API_KEY = "test-key";
+  process.env.BREVO_SENDER_EMAIL = "sender@example.com";
+  process.env.APP_PUBLIC_URL = "http://localhost:5173";
+  const normalFetch = globalThis.fetch;
+  let resolveToken;
+  const token = new Promise(resolve => { resolveToken = resolve; });
+  globalThis.fetch = async (url, options) => {
+    if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
+    const link = new URL(JSON.parse(options.body).textContent.split("\n").find(line => line.startsWith("http://localhost:5173")));
+    resolveToken(new URLSearchParams(link.hash.split("?")[1]).get("token"));
+    return Response.json({ messageId: "test" }, { status: 201 });
+  };
+  try {
+    const before = await (await gcall("POST", "/api/auth/google", { body: { credential: "t" } })).json();
+    assert.equal((await gcall("POST", "/api/auth/forgot-password", { body: { email: "new.person@gmail.com" } })).status, 200);
+    assert.equal((await gcall("POST", "/api/auth/reset-password", { body: { token: await token, password: "my-own-password" } })).status, 200);
+    // The reset logged out the old Google session; a new Google sign-in and the new password both work.
+    assert.equal((await gcall("GET", "/api/auth/me", { token: before.token })).status, 401);
+    const after = await (await gcall("POST", "/api/auth/google", { body: { credential: "t" } })).json();
+    assert.equal((await gcall("GET", "/api/auth/me", { token: after.token })).status, 200);
+    assert.equal((await gcall("POST", "/api/auth/login", { body: { email: "new.person@gmail.com", password: "my-own-password" } })).status, 200);
+  } finally {
+    setGoogleClientForTests(null);
+    globalThis.fetch = normalFetch;
+    process.env.BREVO_API_KEY = "";
+    delete process.env.BREVO_SENDER_EMAIL;
+    delete process.env.APP_PUBLIC_URL;
+  }
+});
+
+test("Google sign-in is rate-limited like login", async () => {
+  const server = createApp().listen(0);
+  await new Promise(resolve => server.once("listening", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/api/auth/google`;
+    const statuses = [];
+    for (let i = 0; i < 31; i += 1) {
+      statuses.push((await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status);
+    }
+    assert.equal(statuses.at(-2), 400);
+    assert.equal(statuses.at(-1), 429);
+  } finally {
+    server.close();
+  }
+});

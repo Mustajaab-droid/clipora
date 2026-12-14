@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { loginApi, resendVerificationApi, signupApi, verifyEmailApi } from "../api/authApi";
+import { googleLoginApi, loginApi, resendVerificationApi, signupApi, verifyEmailApi } from "../api/authApi";
+import { GOOGLE_CLIENT_ID, GoogleButton } from "./GoogleButton";
 import { CliporaLogo, IconCheck, IconEye } from "./Icons";
 
 // Shared form for the login and signup pages.
@@ -37,6 +38,21 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
       if (session.verificationRequired) {
         setConfirmation({ email: email.trim(), sent: session.sent });
       } else onAuthenticated(session);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Google's button returns an ID token; the server checks it and answers with our normal login.
+  async function handleGoogle(credential) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      onAuthenticated(await googleLoginApi(credential));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -101,14 +117,14 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
             : "Pick up your projects where you left them."}
         </p>
 
-        <div className="auth-provider">
-          <button type="button" className="auth-google" disabled aria-describedby="google-signin-status">
-            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" width="18" height="18" />
-            <span>Continue with Google</span>
-          </button>
-          <p id="google-signin-status" className="field-hint">Google sign-in is not available yet.</p>
-        </div>
-        <div className="auth-divider">or continue with email</div>
+        {GOOGLE_CLIENT_ID && <>
+          <div className="auth-provider" aria-busy={busy}>
+            <GoogleButton text={isSignup ? "signup_with" : "signin_with"}
+              theme={document.documentElement.dataset.theme}
+              onCredential={handleGoogle} onError={setError} />
+          </div>
+          <div className="auth-divider">or continue with email</div>
+        </>}
 
         <form className="auth-form" onSubmit={handleSubmit}>
           {isSignup && (
@@ -147,6 +163,11 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           </button>
           {!isSignup && <button type="submit" value="resend" className="link-button" disabled={busy}>Resend verification email</button>}
         </form>
+
+        {isSignup && <p className="auth-legal">
+          By signing up you agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and{" "}
+          <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+        </p>}
 
         <p className="auth-switch">
           {isSignup ? "Already have an account? " : "New to Clipora? "}
