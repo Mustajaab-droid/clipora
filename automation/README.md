@@ -68,7 +68,7 @@ The production addresses are:
 | `N8N_CONTACT_WEBHOOK_URL` | `https://clipora-n8n.onrender.com/webhook/clipora-contact` |
 | `N8N_WEBHOOK_SECRET` | the same long random text as `CLIPORA_WEBHOOK_SECRET` in n8n |
 
-The backend calls the webhook after a contact message has been emailed. It waits at most 5 seconds and never makes the visitor wait or fail. If n8n is down, the backend only logs a `[n8n]` warning.
+The backend calls the webhook after a contact message has been emailed. This happens after the visitor already has their answer, so it never makes them wait or fail. The backend waits up to 90 seconds for n8n (enough for it to wake up on Render's free plan). If that fails, it tries once more 10 seconds later. If n8n still can't be reached, the backend only logs a `[n8n]` warning.
 
 ### WAHA server (its Environment settings)
 
@@ -120,5 +120,5 @@ To change what the assistant knows or how it answers, open the **Read message** 
 - **Assistant never answers:** check `WHATSAPP_HOOK_URL` and `WHATSAPP_HOOK_CUSTOM_HEADERS` on WAHA, and that the WAHA session is `WORKING`.
 - **"access to env vars denied":** set `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` on the n8n service and redeploy.
 - **WAHA errors (401):** `WAHA_API_KEY` in n8n does not match the WAHA server.
-- **The first alert after a quiet period is missing:** Render's free plan puts n8n to sleep after 15 minutes. Waking up takes longer
-  than the backend's 5-second wait, so that one alert can be lost. The email still arrives as usual.
+- **The first alert after a quiet period is slow:** Render's free plan puts n8n to sleep after 15 minutes, and waking up takes
+  about a minute. The backend waits for it (up to 90 seconds, then one retry), so the alert arrives a little late. The email is not affected.

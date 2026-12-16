@@ -9,28 +9,52 @@ const USE_CHAT = "The contact form is not available right now. Please use the ch
 // One line of text: trimmed, inner whitespace (including line breaks) collapsed.
 const line = value => (typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "");
 
-const N8N_TIMEOUT_MS = 5000;
+// The webhook runs after the visitor already has their answer, so it can wait long enough for
+// n8n on Render's free plan to wake up (~1 minute), and it is tried once more if it fails.
+const N8N_TIMING = { timeoutMs: 90_000, retryDelayMs: 10_000 };
+export function setN8nTimingForTests(timing) {
+  Object.assign(N8N_TIMING, timing);
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms).unref());
+
+// One POST. Returns "ok", "retry" (timeout, network error, 429 or 5xx) or "stop" (other answers, e.g. 401).
+async function postToN8n(url, payload) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Clipora-Secret": process.env.N8N_WEBHOOK_SECRET?.trim() || "" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(N8N_TIMING.timeoutMs),
+    });
+    if (response.ok) return "ok";
+    console.warn(`[n8n] Contact webhook answered ${response.status}.`);
+    return response.status === 429 || response.status >= 500 ? "retry" : "stop";
+  } catch (error) {
+    console.warn(`[n8n] Contact webhook failed: ${error.name === "TimeoutError" ? "timed out" : error.message}`);
+    return "retry";
+  }
+}
 
 // Tells our n8n workflow about an accepted message (it sends a WhatsApp alert).
-// Fire-and-forget: never awaited by the route, so a slow or failing n8n cannot
-// delay or break the visitor's request. Skipped when N8N_CONTACT_WEBHOOK_URL is not set.
-export function notifyN8n(contact) {
+// Fire-and-forget: never awaited by the route, so a slow or failing n8n cannot delay or break
+// the visitor's request; failures are only logged. Skipped when N8N_CONTACT_WEBHOOK_URL is not set.
+export async function notifyN8n(contact) {
   const url = process.env.N8N_CONTACT_WEBHOOK_URL?.trim();
-  if (!url) return Promise.resolve(false);
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Clipora-Secret": process.env.N8N_WEBHOOK_SECRET?.trim() || "" },
-    body: JSON.stringify({ type: "contact", ...contact, createdAt: new Date().toISOString() }),
-    signal: AbortSignal.timeout(N8N_TIMEOUT_MS),
-  })
-    .then(response => {
-      if (!response.ok) console.warn(`[n8n] Contact webhook answered ${response.status}.`);
-      return response.ok;
-    })
-    .catch(error => {
-      console.warn(`[n8n] Contact webhook failed: ${error.name === "TimeoutError" ? "timed out" : error.message}`);
-      return false;
-    });
+  if (!url) return false;
+  try {
+    const payload = { type: "contact", ...contact, createdAt: new Date().toISOString() };
+    let result = await postToN8n(url, payload);
+    if (result === "retry") {
+      await wait(N8N_TIMING.retryDelayMs);
+      result = await postToN8n(url, payload);
+      if (result !== "ok") console.warn("[n8n] Contact webhook gave up after one retry.");
+    }
+    return result === "ok";
+  } catch (error) {
+    console.warn(`[n8n] Contact webhook error: ${error.message}`);
+    return false;
+  }
 }
 
 export const contactEnabled = () => Boolean(

@@ -13,6 +13,10 @@ for (const key of ["BREVO_API_KEY", "BREVO_SENDER_EMAIL", "CONTACT_TO_EMAIL", "N
   process.env[key] = "";
 }
 const { createApp } = await import("../src/index.js");
+const { setN8nTimingForTests } = await import("../src/routes/contact.js");
+// Real values are 90 s timeout and 10 s before the retry; short ones keep the tests fast.
+const TIMING = { timeoutMs: 150, retryDelayMs: 50 };
+setN8nTimingForTests(TIMING);
 
 const servers = [];
 // Each app has its own rate-limit counters.
@@ -43,16 +47,19 @@ let emails = [];
 let hooks = [];
 const N8N_URL = "https://n8n.example/webhook/clipora-contact";
 // n8n answers with `n8n`: a status number, "hang" (never answers) or "fail" (network error).
+// An array gives one answer per call (the last one repeats).
 function mockBrevo(status = 201, n8n = 200) {
   emails = [];
   hooks = [];
   globalThis.fetch = async (url, options) => {
     if (url === N8N_URL) {
-      hooks.push({ headers: options.headers, body: JSON.parse(options.body), signal: options.signal });
+      hooks.push({ headers: options.headers, body: JSON.parse(options.body), signal: options.signal, at: Date.now() });
+      const answers = [].concat(n8n);
+      const answer = answers[Math.min(hooks.length - 1, answers.length - 1)];
       // Like real fetch: gives up when the request's timeout signal fires.
-      if (n8n === "hang") return new Promise((resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason)));
-      if (n8n === "fail") throw new TypeError("fetch failed");
-      return new Response(null, { status: n8n });
+      if (answer === "hang") return new Promise((resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason)));
+      if (answer === "fail") throw new TypeError("fetch failed");
+      return new Response(null, { status: answer });
     }
     if (url !== "https://api.brevo.com/v3/smtp/email") return normalFetch(url, options);
     emails.push({ key: options.headers["api-key"], ...JSON.parse(options.body) });
@@ -202,32 +209,75 @@ test("the n8n webhook is skipped when N8N_CONTACT_WEBHOOK_URL is not set", async
   }
 });
 
-test("a slow or failing n8n webhook never delays or fails the visitor's request", async () => {
+const settle = () => new Promise(resolve => setTimeout(resolve, 2 * TIMING.timeoutMs + TIMING.retryDelayMs + 150));
+
+function captureWarnings() {
   const warn = console.warn;
   const warnings = [];
   console.warn = message => warnings.push(String(message));
+  return { warnings, restore: () => { console.warn = warn; } };
+}
+
+test("a slow or failing n8n webhook never delays or fails the visitor's request", async () => {
+  const log = captureWarnings();
   configure();
   configureN8n();
   const url = await startApp();
   try {
-    mockBrevo(201, "hang");
-    const started = Date.now();
-    const slow = await send(valid, url);
-    assert.equal(slow.status, 200);
-    assert.ok(Date.now() - started < 2000, "the response does not wait for n8n");
-    assert.equal(hooks.length, 1);
-
-    for (const n8n of ["fail", 500]) {
+    for (const n8n of ["hang", "fail", 500]) {
       mockBrevo(201, n8n);
+      const started = Date.now();
       const res = await send(valid, url);
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), { sent: true });
+      assert.ok(Date.now() - started < TIMING.timeoutMs, `the response does not wait for n8n (${n8n})`);
+      assert.equal(hooks.length, 1, "only the first attempt has started when the visitor gets the answer");
+      await settle();
+      assert.equal(hooks.length, 2, `retried once after ${n8n}`);
+      assert.ok(hooks[1].at - hooks[0].at >= TIMING.retryDelayMs, "the retry waits first");
     }
-    await new Promise(resolve => setTimeout(resolve, 50));
-    assert.ok(warnings.some(text => /\[n8n\].*fetch failed/.test(text)));
-    assert.ok(warnings.some(text => /\[n8n\].*500/.test(text)));
+    assert.ok(log.warnings.some(text => /\[n8n\].*timed out/.test(text)));
+    assert.ok(log.warnings.some(text => /\[n8n\].*fetch failed/.test(text)));
+    assert.ok(log.warnings.some(text => /\[n8n\].*500/.test(text)));
+    assert.ok(log.warnings.some(text => /\[n8n\].*gave up after one retry/.test(text)));
   } finally {
-    console.warn = warn;
+    log.restore();
+    reset();
+  }
+});
+
+test("the n8n webhook is retried once and succeeds on the second try", async () => {
+  const log = captureWarnings();
+  configure();
+  configureN8n();
+  const url = await startApp();
+  try {
+    mockBrevo(201, ["hang", 200]);
+    assert.equal((await send(valid, url)).status, 200);
+    await settle();
+    assert.equal(hooks.length, 2);
+    assert.deepEqual(hooks[1].body, hooks[0].body, "the retry sends the same message");
+    assert.equal(hooks[1].headers["X-Clipora-Secret"], "test-secret");
+    assert.ok(!log.warnings.some(text => /gave up/.test(text)));
+  } finally {
+    log.restore();
+    reset();
+  }
+});
+
+test("the n8n webhook is not retried when n8n rejects the request (for example a wrong secret)", async () => {
+  const log = captureWarnings();
+  configure();
+  configureN8n();
+  const url = await startApp();
+  try {
+    mockBrevo(201, 401);
+    assert.equal((await send(valid, url)).status, 200);
+    await settle();
+    assert.equal(hooks.length, 1);
+    assert.ok(log.warnings.some(text => /\[n8n\].*401/.test(text)));
+  } finally {
+    log.restore();
     reset();
   }
 });
