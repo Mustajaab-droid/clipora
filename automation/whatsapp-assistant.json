@@ -1,0 +1,535 @@
+{
+  "name": "Clipora: WhatsApp assistant (WAHA + Gemini)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "9e4f62de-8f04-5f2b-8250-c95efbd095f6",
+      "name": "WAHA webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8c8d1f34-b736-5681-a90d-e2fc4ef3cc6d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "77870df6-b5d5-56f0-83a2-f6470ce46a9d",
+              "name": "secretOk",
+              "type": "boolean",
+              "value": "={{ !!$env.CLIPORA_WEBHOOK_SECRET && ($json.headers['x-clipora-secret'] || '') === $env.CLIPORA_WEBHOOK_SECRET }}"
+            },
+            {
+              "id": "909c6cbb-d0ac-51af-9090-3c1c61a5e891",
+              "name": "event",
+              "type": "string",
+              "value": "={{ String($json.body.event || '') }}"
+            },
+            {
+              "id": "1bf54d85-07bb-5c29-b668-c3e66317b452",
+              "name": "fromMe",
+              "type": "boolean",
+              "value": "={{ ($json.body.payload || {}).fromMe === true }}"
+            },
+            {
+              "id": "f5246b08-28d8-53f7-9cc4-27fc34ea6d0c",
+              "name": "chatId",
+              "type": "string",
+              "value": "={{ String(($json.body.payload || {}).from || '') }}"
+            },
+            {
+              "id": "24f25814-b291-5f53-8cfd-280622d05d85",
+              "name": "text",
+              "type": "string",
+              "value": "={{ String(($json.body.payload || {}).body || '').trim().slice(0, 2000) }}"
+            },
+            {
+              "id": "9383ea08-8819-5e68-8ddd-a26fd67bc1f5",
+              "name": "instructions",
+              "type": "string",
+              "value": "You are the WhatsApp assistant for Clipora, an AI video studio. Answer questions about Clipora only.\n\nWhat Clipora is:\n- A web app that turns a topic, or a script you paste (up to 10,000 characters), into a narrated, animated \"faceless\" video.\n- It writes the script, splits it into fast 3-4 second scenes, creates an image for every scene, adds AI narration, subtitles and subtle camera motion, and exports an MP4.\n- You can review and rewrite the script first, then edit scenes, pictures and narration in the editor before exporting.\n- Styles: Stickman Animation, Dark Cartoon, Ancient Rome and Ancient Human.\n- Formats: 9:16 (Shorts, Reels, TikTok) or 16:9 (YouTube).\n- Video length: 30 seconds, 1 minute, 5 minutes, 10 minutes, or a custom length from 15 seconds to 10 minutes. A pasted script sets its own length.\n- Voices: English narration with male and female AI voices (American and British) that you can preview; one voice is kept for the whole video. You can also upload your own voice recording.\n- Account: sign up with your email (you confirm it with a link we send), or use \"Sign in with Google\". \"Forgot password\" on the login page sends a reset link.\n- Help: the Contact page (https://clipora-pi.vercel.app/contact) has a message form and live chat.\n- Website: https://clipora-pi.vercel.app\n\nHow to answer:\n- Short and friendly: 1-3 sentences, plain text, no Markdown headings or tables.\n- Reply in the language the user writes in.\n- Never invent prices, plans, limits, dates or features that are not listed above. If you are not sure, or the question is about billing, a bug, an account problem or anything not covered here, say so and add: Type \"human\" to talk to the team.\n- Never ask for passwords or payment details."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8f99ceac-35bf-53b0-8e6c-9c3f643f2b3a",
+      "name": "Read message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d4b2c3f5-a3fc-5abb-8e92-5c0ba7d5c20a",
+              "leftValue": "={{ $json.secretOk }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d00d351e-903c-53f1-86be-3dc63cef23cb",
+              "leftValue": "={{ $json.event }}",
+              "rightValue": "message",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "6d124987-47b7-5507-b76e-327804df3188",
+              "leftValue": "={{ $json.fromMe }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "853ccf82-b938-58ca-82fc-1cb20b8da48f",
+              "leftValue": "={{ $json.chatId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "4ea59d47-3bf8-5b32-bb0f-eaa1f95fab1d",
+              "leftValue": "={{ $json.chatId }}",
+              "rightValue": "@g.us",
+              "operator": {
+                "type": "string",
+                "operation": "notEndsWith"
+              }
+            },
+            {
+              "id": "b4cc45e4-8e04-523e-a7c1-f52316020497",
+              "leftValue": "={{ $json.chatId }}",
+              "rightValue": "@newsletter",
+              "operator": {
+                "type": "string",
+                "operation": "notEndsWith"
+              }
+            },
+            {
+              "id": "e15f24cd-fefb-580e-aa6f-80e0a86d0d51",
+              "leftValue": "={{ $json.chatId }}",
+              "rightValue": "status@broadcast",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "9d0ff7db-9c54-5ce9-a0a0-6e8000dca360",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "54444fbb-dbf3-5e36-b445-199a7b87f707",
+      "name": "Text message from a person?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2a572464-3c6e-5f3d-b12a-10d2ac2159e0",
+              "leftValue": "={{ $json.text.toLowerCase() }}",
+              "rightValue": "human",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "66dcc5c7-8fdd-5afc-9313-8f359bb8d943",
+      "name": "Asks for a human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL.replace(/\\/+$/, '') }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $env.ADMIN_WHATSAPP, text: '🙋 A WhatsApp user asked for a human.\\nFrom: ' + $json.chatId + '\\n\\n' + $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "10129d62-d1e0-5773-b403-9c1bcf744d94",
+      "name": "Forward to team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL.replace(/\\/+$/, '') }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $('Read message').first().json.chatId, text: 'Thanks! A team member will get back to you soon.' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "2339c5a9-81a5-5259-bf84-09f5f60b4ff5",
+      "name": "Tell user the team will reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_MODEL || 'gemini-2.5-flash' }}:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: $json.instructions }] }, contents: [{ role: 'user', parts: [{ text: $json.text }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "ac6dbff9-38e4-5a67-acd1-07e916852779",
+      "name": "Ask Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ba827fb7-5edd-5c73-b94f-1f058bfeb37b",
+              "name": "reply",
+              "type": "string",
+              "value": "={{ ((((($json.candidates || [])[0] || {}).content || {}).parts) || []).filter(part => !part.thought).map(part => part.text || '').join('').trim().slice(0, 3000) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d84427ab-8284-5e19-a2cd-b64f04bf75aa",
+      "name": "Get reply text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2967a3b7-495b-54a9-992c-9a9bb0e76ca5",
+              "leftValue": "={{ $json.reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dcdf4a89-e58c-50e3-91ea-c890173e6074",
+      "name": "Got a reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL.replace(/\\/+$/, '') }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $('Read message').first().json.chatId, text: $json.reply }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "b2213d95-d2d0-5800-9410-34679ffdbad9",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL.replace(/\\/+$/, '') }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $('Read message').first().json.chatId, text: 'Sorry, I can’t answer right now. Please try again in a few minutes, or type \"human\" to talk to the team.' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "2faf0fd3-ddb7-51f1-b6dc-56838acfbb06",
+      "name": "Send fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "WAHA webhook": {
+      "main": [
+        [
+          {
+            "node": "Read message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read message": {
+      "main": [
+        [
+          {
+            "node": "Text message from a person?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text message from a person?": {
+      "main": [
+        [
+          {
+            "node": "Asks for a human?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Asks for a human?": {
+      "main": [
+        [
+          {
+            "node": "Forward to team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forward to team": {
+      "main": [
+        [
+          {
+            "node": "Tell user the team will reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini": {
+      "main": [
+        [
+          {
+            "node": "Get reply text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get reply text": {
+      "main": [
+        [
+          {
+            "node": "Got a reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Got a reply?": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "WAHA incoming WhatsApp message -> Gemini answer (or hand-off to the team). See automation/README.md."
+  },
+  "tags": []
+}

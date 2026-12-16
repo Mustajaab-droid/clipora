@@ -54,6 +54,11 @@ services:
       # Address that receives "Contact us" messages.
       - key: CONTACT_TO_EMAIL
         sync: false
+      # n8n contact alert (optional): webhook address and the shared secret sent as X-Clipora-Secret.
+      - key: N8N_CONTACT_WEBHOOK_URL
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false
 
       # ---- Script planning (free tiers; the built-in planner is used when both are missing) ----
       - key: GROQ_API_KEY

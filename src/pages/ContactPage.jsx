@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { contactApi } from "../api/authApi";
 import { whenChatReady } from "../components/ChatWidget";
 import { IconCheck } from "../components/Icons";
+import { WHATSAPP_URL, WhatsAppLink } from "../components/WhatsAppLink";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LIMITS = { name: 80, subject: 120, message: 5000 };
@@ -59,9 +60,17 @@ export function ContactPage({ user }) {
         <section className="style-section-card contact-card">
           <h2>Chat with us</h2>
           <p>The quickest way to reach us. Start a live chat from any page with the bubble in the bottom-right corner.</p>
-          {chat
-            ? <button type="button" className="btn-primary" onClick={() => chat.toggle("open")}>Chat with us</button>
-            : <p className="field-hint">The chat is not available right now. Send us a message with the form instead.</p>}
+          {(chat || WHATSAPP_URL) && (
+            <div className="contact-actions">
+              {chat && <button type="button" className="btn-primary" onClick={() => chat.toggle("open")}>Chat with us</button>}
+              <WhatsAppLink className="btn-secondary" />
+            </div>
+          )}
+          {!chat && (
+            <p className="field-hint">
+              The live chat is not available right now. {WHATSAPP_URL ? "Message us on WhatsApp" : "Send us a message with the form"} instead.
+            </p>
+          )}
         </section>
 
         <section className="style-section-card contact-card">

@@ -9,6 +9,30 @@ const USE_CHAT = "The contact form is not available right now. Please use the ch
 // One line of text: trimmed, inner whitespace (including line breaks) collapsed.
 const line = value => (typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "");
 
+const N8N_TIMEOUT_MS = 5000;
+
+// Tells our n8n workflow about an accepted message (it sends a WhatsApp alert).
+// Fire-and-forget: never awaited by the route, so a slow or failing n8n cannot
+// delay or break the visitor's request. Skipped when N8N_CONTACT_WEBHOOK_URL is not set.
+export function notifyN8n(contact) {
+  const url = process.env.N8N_CONTACT_WEBHOOK_URL?.trim();
+  if (!url) return Promise.resolve(false);
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Clipora-Secret": process.env.N8N_WEBHOOK_SECRET?.trim() || "" },
+    body: JSON.stringify({ type: "contact", ...contact, createdAt: new Date().toISOString() }),
+    signal: AbortSignal.timeout(N8N_TIMEOUT_MS),
+  })
+    .then(response => {
+      if (!response.ok) console.warn(`[n8n] Contact webhook answered ${response.status}.`);
+      return response.ok;
+    })
+    .catch(error => {
+      console.warn(`[n8n] Contact webhook failed: ${error.name === "TimeoutError" ? "timed out" : error.message}`);
+      return false;
+    });
+}
+
 export const contactEnabled = () => Boolean(
   process.env.BREVO_API_KEY?.trim() && process.env.BREVO_SENDER_EMAIL?.trim() && EMAIL.test(process.env.CONTACT_TO_EMAIL?.trim() || ""),
 );
@@ -40,6 +64,7 @@ router.post("/", async (req, res, next) => {
       { replyTo: { email, name } },
     );
     if (!sent) return res.status(502).json({ error: "Your message could not be sent. Please try again later or use the chat instead.", useChat: true });
+    notifyN8n({ name, email, subject, message });
     return res.json({ sent: true });
   } catch (error) {
     return next(error);

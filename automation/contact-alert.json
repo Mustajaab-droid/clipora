@@ -1,0 +1,180 @@
+{
+  "name": "Clipora: contact alert to WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clipora-contact",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "51b8741a-0f99-564b-9cb7-ebaf4a2a2667",
+      "name": "Clipora contact webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "4e7206a6-275e-5d2c-b4f9-f8f534188d23"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "21519cd3-f36e-5f19-aa73-5e0ef761f263",
+              "leftValue": "={{ $json.headers['x-clipora-secret'] || '' }}",
+              "rightValue": "={{ $env.CLIPORA_WEBHOOK_SECRET }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "6b77c9c5-7b75-5e79-a22b-1df411c9b727",
+              "leftValue": "={{ $env.CLIPORA_WEBHOOK_SECRET || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b5351ac8-f6bb-5de1-a3e4-c22461c5b885",
+      "name": "Secret is correct?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL.replace(/\\/+$/, '') }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: 'default', chatId: $env.ADMIN_WHATSAPP, text: '📩 New Clipora contact message\\n' + 'From: ' + $json.body.name + ' <' + $json.body.email + '>\\n' + 'Subject: ' + ($json.body.subject || '(none)') + '\\n\\n' + String($json.body.message || '').slice(0, 1500) }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "44be9f06-337e-5b8a-b1a7-b52881a6e4e8",
+      "name": "Send WhatsApp alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": true\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "589b84df-9581-57c3-9d14-57541e2a8921",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": false,\n  \"error\": \"Unauthorized\"\n}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "4a0030f4-098e-5ae6-9377-ac782f695e47",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Clipora contact webhook": {
+      "main": [
+        [
+          {
+            "node": "Secret is correct?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Secret is correct?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp alert": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "description": "Clipora backend -> WhatsApp alert to the admin through WAHA. See automation/README.md."
+  },
+  "tags": []
+}

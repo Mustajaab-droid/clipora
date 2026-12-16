@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 63 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 66 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
 - Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
@@ -58,6 +58,12 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   vercel.json sets COOP same-origin-allow-popups (Google popup).
 - Contact page `/contact` (`src/pages/ContactPage.jsx`): "Chat with us" opens Chatwoot when loaded; form → `POST /api/contact`
   (`routes/contact.js`): Brevo to CONTACT_TO_EMAIL, reply-to visitor, honeypot `website`, 5 per 15 min per IP; 503 "use the chat" when unset.
+  After the email is accepted, a fire-and-forget POST (5 s timeout, warning only) goes to N8N_CONTACT_WEBHOOK_URL with
+  header X-Clipora-Secret = N8N_WEBHOOK_SECRET. "Chat on WhatsApp" (wa.me, `components/WhatsAppLink.jsx`) on Contact + footer
+  when VITE_WHATSAPP_NUMBER is set.
+- n8n (self-hosted https://clipora-n8n.onrender.com, v1.123.5) workflows in `automation/` (import-only, not run by the app):
+  contact alert → WAHA WhatsApp, WhatsApp assistant (WAHA webhook → Gemini via HTTP Request). Settings via n8n `$env`;
+  see automation/README.md. Keep them light (no AI Agent/LangChain/Code nodes).
 - Frontend: `src/api/http.js` adds the bearer token, redirects on 401, and reports "Backend server is offline (port 5000)".
   App.jsx keeps a per-user localStorage cache and an ordered save queue (Saving…/Saved/Not saved · Retry in the editor).
 - CORS closed by default; CLIENT_URL = comma-separated allowed sites (trailing / ignored, Authorization header allowed).

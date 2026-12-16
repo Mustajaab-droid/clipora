@@ -3188,6 +3188,16 @@ select {
   align-self: flex-start;
 }
 
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.contact-actions a {
+  text-decoration: none;
+}
+
 .contact-sent {
   display: flex;
   align-items: center;

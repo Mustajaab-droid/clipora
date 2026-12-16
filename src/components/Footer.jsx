@@ -1,5 +1,6 @@
 import React from "react";
 import { CliporaLogo } from "./Icons";
+import { WhatsAppLink } from "./WhatsAppLink";
 
 export function Footer() {
   return (
@@ -33,6 +34,7 @@ export function Footer() {
             <a href="/login">Log in</a>
             <a href="/signup">Sign up</a>
             <a href="/contact">Contact us</a>
+            <WhatsAppLink />
           </div>
         </div>
       </div>
