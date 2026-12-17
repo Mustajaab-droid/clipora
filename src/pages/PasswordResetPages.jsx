@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { forgotPasswordApi, resetPasswordApi } from "../api/authApi";
+import { AuthShell } from "../components/AuthForm";
 import { CliporaLogo, IconEye } from "../components/Icons";
 
 // Step 1: the user enters their email and we send a reset link (if the account exists).
@@ -25,8 +26,7 @@ export function ForgotPasswordPage() {
     }
   }
 
-  return <main id="main-content" className="auth-page">
-    <div className="auth-card">
+  return <AuthShell>
       <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>Forgot your password?</h1>
       <p className="auth-lede">Enter your account email and we’ll send you a link to choose a new password.</p>
@@ -43,8 +43,7 @@ export function ForgotPasswordPage() {
         </button>
       </form>
       <p className="auth-switch"><a href="/login">Back to log in</a></p>
-    </div>
-  </main>;
+  </AuthShell>;
 }
 
 // Step 2: opened from the email link; the user chooses a new password.
@@ -74,8 +73,7 @@ export function ResetPasswordPage({ token }) {
     }
   }
 
-  return <main id="main-content" className="auth-page">
-    <div className="auth-card">
+  return <AuthShell>
       <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>{done ? "Password changed" : "Choose a new password"}</h1>
       {done ? <>
@@ -107,6 +105,5 @@ export function ResetPasswordPage({ token }) {
         </form>
         <p className="auth-switch"><a href="/forgot-password">Ask for a new link</a></p>
       </>}
-    </div>
-  </main>;
+  </AuthShell>;
 }

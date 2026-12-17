@@ -144,7 +144,7 @@ export function ContactPage({ user }) {
                   <label htmlFor="contact-message">Message</label>
                   <span className="field-hint">{form.message.length}/{LIMITS.message}</span>
                 </div>
-                <textarea id="contact-message" rows={6} required minLength={10} maxLength={LIMITS.message}
+                <textarea id="contact-message" rows={5} required minLength={10} maxLength={LIMITS.message}
                   value={form.message} onChange={update("message")} disabled={busy} />
               </div>
               {/* Honeypot: hidden from people, often filled in by spam bots. */}

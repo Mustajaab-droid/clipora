@@ -1,7 +1,35 @@
 import React, { useState } from "react";
 import { googleLoginApi, loginApi, resendVerificationApi, signupApi, verifyEmailApi } from "../api/authApi";
 import { GOOGLE_CLIENT_ID, GoogleButton } from "./GoogleButton";
-import { CliporaLogo, IconCheck, IconEye } from "./Icons";
+import { CliporaLogo, IconCheck, IconDownload, IconEye, IconMic, IconSparkles } from "./Icons";
+
+const AUTH_POINTS = [
+  { icon: <IconSparkles size={18} />, title: "AI storyboard", text: "A script and a scene-by-scene plan from one topic." },
+  { icon: <IconMic size={18} />, title: "AI images + voiceover", text: "Matching visuals and a natural voice for every scene." },
+  { icon: <IconDownload size={18} />, title: "Export MP4", text: "A subtitled video, ready to upload." },
+];
+
+// Two-panel layout shared by every auth page: the form card on the left and a branded
+// panel on the right (the right panel is hidden below 900px).
+export function AuthShell({ className = "", children }) {
+  return <main id="main-content" className="auth-page">
+    <div className="auth-split">
+      <div className={`auth-card ${className}`.trim()}>{children}</div>
+      <div className="auth-aside">
+        <span className="auth-aside-shape auth-aside-shape-a" aria-hidden="true" />
+        <span className="auth-aside-shape auth-aside-shape-b" aria-hidden="true" />
+        <span className="auth-aside-logo"><CliporaLogo /></span>
+        <p className="auth-aside-title">Turn any topic into a faceless video</p>
+        <ul className="auth-aside-points">
+          {AUTH_POINTS.map(point => <li key={point.title}>
+            <span className="auth-aside-icon" aria-hidden="true">{point.icon}</span>
+            <span><strong>{point.title}</strong>{point.text}</span>
+          </li>)}
+        </ul>
+      </div>
+    </div>
+  </main>;
+}
 
 // Shared form for the login and signup pages.
 export function AuthForm({ mode, next = "", onAuthenticated }) {
@@ -78,8 +106,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
   }
 
   if (confirmation) {
-    return <main id="main-content" className="auth-page">
-      <div className="auth-card auth-confirmation">
+    return <AuthShell className="auth-confirmation">
         <span className="auth-confirmation-icon" aria-hidden="true">{confirmation.sent || confirmation.verified ? <IconCheck size={22} /> : "!"}</span>
         <h1>{confirmation.verified ? "Email already verified" : confirmation.sent ? "Check your email" : "Send your verification link"}</h1>
         <p className="auth-lede">
@@ -102,13 +129,11 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
             {busy ? "Sending…" : "Resend verification link"}
           </button>
         </div>}
-      </div>
-    </main>;
+    </AuthShell>;
   }
 
   return (
-    <main id="main-content" className="auth-page">
-      <div className="auth-card">
+    <AuthShell>
         <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
         <h1>{isSignup ? "Create your studio account" : "Log in to your studio"}</h1>
         <p className="auth-lede">
@@ -173,8 +198,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           {isSignup ? "Already have an account? " : "New to Clipora? "}
           <a href={(isSignup ? "/login" : "/signup") + nextQuery}>{isSignup ? "Log in" : "Create an account"}</a>
         </p>
-      </div>
-    </main>
+    </AuthShell>
   );
 }
 
@@ -196,8 +220,7 @@ export function VerifyEmailPage({ token }) {
     }
   }
 
-  return <main id="main-content" className="auth-page">
-    <div className="auth-card">
+  return <AuthShell>
       <a href="/" className="auth-brand" aria-label="Clipora home"><CliporaLogo /></a>
       <h1>{verified ? "Email verified" : "Verify your email"}</h1>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -205,6 +228,5 @@ export function VerifyEmailPage({ token }) {
         {busy ? "Verifying…" : "Confirm email address"}
       </button>}
       <p className="auth-switch"><a href="/login">Go to log in</a></p>
-    </div>
-  </main>;
+  </AuthShell>;
 }

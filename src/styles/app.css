@@ -2274,6 +2274,158 @@ select {
   border-radius: var(--radius-lg);
 }
 
+/* Two-panel auth card: form on the left, branded panel on the right (hidden below 900px). */
+.auth-split {
+  width: min(960px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  background: var(--surface-elevated);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.auth-split > .auth-card {
+  width: 100%;
+  justify-content: center;
+  padding: 48px 52px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.auth-aside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+  min-height: 560px;
+  padding: 48px 44px;
+  overflow: hidden;
+  isolation: isolate;
+  color: #ffffff;
+  background: linear-gradient(150deg, #1d4ed8 0%, #4338ca 55%, #7c3aed 100%);
+}
+
+[data-theme="dark"] .auth-aside {
+  background: linear-gradient(150deg, #1e40af 0%, #3730a3 55%, #6d28d9 100%);
+}
+
+/* Soft decorative circles */
+.auth-aside-shape {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.auth-aside-shape-a {
+  width: 340px;
+  height: 340px;
+  top: -120px;
+  right: -110px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 70%);
+}
+
+.auth-aside-shape-b {
+  width: 260px;
+  height: 260px;
+  bottom: -90px;
+  left: -80px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 36px rgba(255, 255, 255, 0.04);
+}
+
+.auth-aside-logo {
+  align-self: flex-start;
+  padding: 6px 14px 6px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.auth-aside-logo .clipora-wordmark {
+  color: #16161a;
+}
+
+.auth-aside-title {
+  margin: 0;
+  max-width: 15ch;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.auth-aside-points {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-aside-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.auth-aside-points strong {
+  display: block;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.auth-aside-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Below 900px: only the form card, centred; full width on phones. */
+@media (max-width: 900px) {
+  .auth-split {
+    width: min(440px, 100%);
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: var(--radius-lg);
+  }
+
+  .auth-split > .auth-card {
+    padding: 32px;
+  }
+
+  .auth-aside {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .auth-page {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .auth-split {
+    width: 100%;
+  }
+
+  .auth-split > .auth-card {
+    padding: 24px 20px;
+  }
+}
+
 .auth-brand {
   align-self: flex-start;
   margin-bottom: 16px;
@@ -3773,12 +3925,13 @@ select {
   }
 }
 
-/* Contact page: contact options (1/3) beside the form (2/3); both columns end at the same height. */
+/* Contact page: contact options (1/3) beside the form (2/3), both aligned to the top.
+   Each card is as tall as its content. */
 .contact-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 20px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .contact-side {
@@ -3792,7 +3945,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px;
+  padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -3832,17 +3985,7 @@ select {
   text-decoration: none;
 }
 
-/* Two columns: the cards share the leftover height (content centred in each), so the left column
-   ends with the form. */
-@media (min-width: 901px) {
-  .contact-option {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-}
-
 .contact-info {
-  justify-content: center;
   gap: 10px;
   background: transparent;
   border-style: dashed;
