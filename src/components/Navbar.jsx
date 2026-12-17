@@ -73,7 +73,7 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
       {open && (
         <div className="user-dropdown">
           <div className="user-dropdown-head">
-            <Avatar user={user} size={44} />
+            <Avatar user={user} size={48} />
             <div className="user-dropdown-who">
               <strong>{user.name}</strong>
               <span title={user.email}>{user.email}</span>
@@ -84,27 +84,27 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
           </div>
           <div id={menuId} role="menu" aria-label="Account" ref={menuRef} onKeyDown={handleMenuKeyDown}>
             <a role="menuitem" tabIndex={-1} href="/projects" onClick={() => close({ refocus: false })}>
-              <IconFolder /><span>My projects</span>
+              <span className="menu-icon" aria-hidden="true"><IconFolder /></span><span>My projects</span>
             </a>
             <a role="menuitem" tabIndex={-1} href="/create" onClick={() => close({ refocus: false })}>
-              <IconVideo /><span>Create video</span>
+              <span className="menu-icon" aria-hidden="true"><IconVideo /></span><span>Create video</span>
             </a>
             <a role="menuitem" tabIndex={-1} href="/contact" onClick={() => close({ refocus: false })}>
-              <IconHelp /><span>Help &amp; contact</span>
+              <span className="menu-icon" aria-hidden="true"><IconHelp /></span><span>Help &amp; contact</span>
             </a>
             <div role="separator" className="menu-divider menu-theme-part" />
             {/* Phones only: there the navbar's own theme button is hidden for logged-in users.
                 The menu stays open, so the switch shows the change. */}
             <button role="menuitemcheckbox" type="button" tabIndex={-1} aria-checked={theme === "dark"}
               className="menu-theme-row menu-theme-part" onClick={onToggleTheme}>
-              <IconMoon />
+              <span className="menu-icon" aria-hidden="true"><IconMoon /></span>
               <span>Dark mode</span>
               <span className="menu-switch" aria-hidden="true"><span /></span>
             </button>
             <div role="separator" className="menu-divider" />
             <button role="menuitem" type="button" tabIndex={-1} className="menu-logout"
               onClick={() => { setOpen(false); onLogout(); }}>
-              <IconLogout size={16} /><span>Log out</span>
+              <span className="menu-icon" aria-hidden="true"><IconLogout size={16} /></span><span>Log out</span>
             </button>
           </div>
         </div>
