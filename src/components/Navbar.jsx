@@ -86,6 +86,9 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
         </nav>
 
         <div className="nav-actions">
+          {/* Logged in: Create video, theme toggle, account menu. Logged out: theme toggle, Log in, Sign up. */}
+          {user && <a href="/create" className="btn-primary btn-sm nav-cta">Create video</a>}
+
           <button
             type="button"
             className="icon-pill-btn"
@@ -97,10 +100,7 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
           </button>
 
           {user ? (
-            <>
-              <a href="/create" className="btn-primary btn-sm nav-cta">Create video</a>
-              <UserMenu user={user} onLogout={onLogout} />
-            </>
+            <UserMenu user={user} onLogout={onLogout} />
           ) : (
             <>
               <a href="/login" className="btn-secondary btn-sm nav-cta">Log in</a>
