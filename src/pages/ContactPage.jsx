@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { contactApi } from "../api/authApi";
+import { openAssistant } from "../components/AssistantWidget";
 import { whenChatReady } from "../components/ChatWidget";
-import { IconCheck } from "../components/Icons";
+import { IconCheck, IconClock, IconHeadset, IconMail, IconPhone, IconSparkles } from "../components/Icons";
 import { WHATSAPP_URL, WhatsAppLink } from "../components/WhatsAppLink";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -13,8 +14,9 @@ export function ContactPage({ user }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const formRef = useRef(null);
 
-  // The "Chat with us" button appears only once the Chatwoot widget has loaded.
+  // "Start a chat" opens Chatwoot once its widget has loaded; until then it leads to the form.
   useEffect(() => {
     let active = true;
     whenChatReady().then(instance => {
@@ -26,6 +28,16 @@ export function ContactPage({ user }) {
   }, []);
 
   const update = field => event => setForm(current => ({ ...current, [field]: event.target.value }));
+
+  function startChat() {
+    if (chat) {
+      chat.toggle("open");
+      return;
+    }
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    formRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    formRef.current?.querySelector("input, textarea, button")?.focus({ preventScroll: true });
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -56,24 +68,52 @@ export function ContactPage({ user }) {
       </div>
 
       <div className="contact-grid">
-        <section className="style-section-card contact-card">
-          <h2>Chat with us</h2>
-          <p>The quickest way to reach us. For quick answers, ask the Clipora Assistant with the bubble in the bottom-right corner; press “Talk to a human” there to reach the team.</p>
-          {(chat || WHATSAPP_URL) && (
-            <div className="contact-actions">
-              {chat && <button type="button" className="btn-primary" onClick={() => chat.toggle("open")}>Chat with us</button>}
-              <WhatsAppLink className="btn-secondary" />
+        <div className="contact-side">
+          <section className="contact-option" aria-labelledby="contact-ai">
+            <div className="contact-option-head">
+              <span className="contact-option-icon" aria-hidden="true"><IconSparkles size={18} /></span>
+              <div>
+                <h2 id="contact-ai">Ask the AI</h2>
+                <p>Instant answers about Clipora</p>
+              </div>
             </div>
-          )}
-          {!chat && (
-            <p className="field-hint">
-              The live chat is not available right now. {WHATSAPP_URL ? "Message us on WhatsApp" : "Send us a message with the form"} instead.
-            </p>
-          )}
-        </section>
+            <button type="button" className="btn-secondary btn-sm" onClick={openAssistant}>Ask the assistant</button>
+          </section>
 
-        <section className="style-section-card contact-card">
-          <h2>Send a message</h2>
+          <section className="contact-option" aria-labelledby="contact-human">
+            <div className="contact-option-head">
+              <span className="contact-option-icon" aria-hidden="true"><IconHeadset size={18} /></span>
+              <div>
+                <h2 id="contact-human">Talk to a human</h2>
+                <p>Our team will reply in the chat</p>
+              </div>
+            </div>
+            <button type="button" className="btn-secondary btn-sm" onClick={startChat}
+              aria-describedby={chat ? undefined : "contact-chat-fallback"}>Start a chat</button>
+            {!chat && <span id="contact-chat-fallback" className="visually-hidden">The live chat is not available right now, so this goes to the message form.</span>}
+          </section>
+
+          {WHATSAPP_URL && (
+            <section className="contact-option" aria-labelledby="contact-whatsapp">
+              <div className="contact-option-head">
+                <span className="contact-option-icon" aria-hidden="true"><IconPhone size={18} /></span>
+                <div>
+                  <h2 id="contact-whatsapp">WhatsApp</h2>
+                  <p>Message us from your phone</p>
+                </div>
+              </div>
+              <WhatsAppLink className="btn-secondary btn-sm" />
+            </section>
+          )}
+
+          <aside className="contact-option contact-info" aria-label="Response time">
+            <p><IconClock size={16} /><span>We usually reply within 24 hours</span></p>
+            <p><IconMail size={16} /><span>Prefer email? Use the form.</span></p>
+          </aside>
+        </div>
+
+        <section className="style-section-card contact-card contact-form-card" ref={formRef} aria-labelledby="contact-form-title">
+          <h2 id="contact-form-title">Send a message</h2>
           {sent ? (
             <div className="contact-sent" role="status">
               <span className="auth-confirmation-icon" aria-hidden="true"><IconCheck size={22} /></span>

@@ -15,6 +15,12 @@ const MAX_LENGTH = 1000;
 const FULL_SCREEN = "(max-width: 520px)";
 const WELCOME = "Hi! I’m the Clipora Assistant. Ask me how to make a video, or about styles, voices, exporting or your account.";
 
+// Opens the panel from anywhere on the site (the Contact page's "Ask the assistant" button).
+const OPEN_EVENT = "clipora:open-assistant";
+export function openAssistant() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || "null");
@@ -85,6 +91,16 @@ export function AssistantWidget({ hidden }) {
   }, [open, hidden]);
 
   const setOpen = value => setState(current => ({ ...current, open: value }));
+
+  useEffect(() => {
+    function handleOpen() {
+      chatwoot?.toggle("close");
+      setState(current => ({ ...current, open: true }));
+      inputRef.current?.focus(); // Already open: move to the text box anyway.
+    }
+    window.addEventListener(OPEN_EVENT, handleOpen);
+    return () => window.removeEventListener(OPEN_EVENT, handleOpen);
+  }, [chatwoot]);
 
   // A click or tap outside the panel and its bubble closes the panel (the conversation is kept).
   useEffect(() => {

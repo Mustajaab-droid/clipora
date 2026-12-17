@@ -3671,18 +3671,100 @@ select {
   }
 }
 
-/* Contact page */
+/* Contact page: contact options (1/3) beside the form (2/3); both columns end at the same height. */
 .contact-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+}
+
+.contact-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.contact-option {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.contact-option-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.contact-option-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.contact-option h2 {
+  margin: 0 0 2px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.contact-option-head p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.contact-option > .btn-secondary {
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* Two columns: the cards share the leftover height (content centred in each), so the left column
+   ends with the form. */
+@media (min-width: 901px) {
+  .contact-option {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.contact-info {
+  justify-content: center;
+  gap: 10px;
+  background: transparent;
+  border-style: dashed;
+}
+
+.contact-info p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.contact-info svg {
+  flex-shrink: 0;
+  color: var(--muted);
 }
 
 .contact-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .contact-card h2 {
@@ -3690,23 +3772,8 @@ select {
   font-size: 1.2rem;
 }
 
-.contact-card > p {
-  margin: 0;
-  color: var(--muted);
-}
-
-.contact-card > .btn-primary {
-  align-self: flex-start;
-}
-
-.contact-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.contact-actions a {
-  text-decoration: none;
+.contact-form-card {
+  scroll-margin-top: 84px; /* "Start a chat" without Chatwoot scrolls here, clear of the sticky navbar */
 }
 
 .contact-sent {
@@ -3715,7 +3782,8 @@ select {
   gap: 12px;
 }
 
-@media (max-width: 760px) {
+/* Tablets and phones: one column, contact options first. */
+@media (max-width: 900px) {
   .contact-grid {
     grid-template-columns: 1fr;
   }
@@ -3824,11 +3892,6 @@ select {
   .setup-actions > .btn-primary,
   .setup-actions > .btn-secondary {
     flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  .contact-card > .btn-primary {
-    align-self: stretch;
     justify-content: center;
   }
 

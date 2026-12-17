@@ -59,7 +59,8 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   vite.config.js from one VITE_SITE_URL, default https://clipora-pi.vercel.app). App sets title/description/robots/canonical
   per page and SoftwareApplication JSON-LD on `/`. Share image `public/og-image.jpg`; legal pages `src/pages/LegalPages.jsx`.
   vercel.json sets COOP same-origin-allow-popups (Google popup).
-- Contact page `/contact` (`src/pages/ContactPage.jsx`): "Chat with us" opens Chatwoot when loaded; form → `POST /api/contact`
+- Contact page `/contact` (`src/pages/ContactPage.jsx`): 1/3 cards (Ask the AI → `openAssistant()` event, Talk to a human →
+  Chatwoot or scroll to form, WhatsApp if set, reply-time note) beside the 2/3 form; stacked ≤900px. Form → `POST /api/contact`
   (`routes/contact.js`): Brevo to CONTACT_TO_EMAIL, reply-to visitor, honeypot `website`, 5 per 15 min per IP; 503 "use the chat" when unset.
   After the email is accepted, a fire-and-forget POST (90 s timeout for Render cold starts, one retry after 10 s on timeout/network/429/5xx, warning only) goes to N8N_CONTACT_WEBHOOK_URL with
   header X-Clipora-Secret = N8N_WEBHOOK_SECRET. "Chat on WhatsApp" (wa.me, `components/WhatsAppLink.jsx`) on Contact + footer

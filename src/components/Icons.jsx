@@ -220,6 +220,22 @@ export function IconGoogle({ size = 12 }) {
   );
 }
 
+export function IconHeadset({ size = 16 }) {
+  return strokeIcon(size, <><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /><path d="M19 20a3 3 0 0 1-3 2h-3" /></>);
+}
+
+export function IconPhone({ size = 16 }) {
+  return strokeIcon(size, <path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />);
+}
+
+export function IconClock({ size = 16 }) {
+  return strokeIcon(size, <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
+}
+
+export function IconMail({ size = 16 }) {
+  return strokeIcon(size, <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>);
+}
+
 export function IconLogout({ size = 15 }) {
   return strokeIcon(size, <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5M21 12H9" /></>);
 }
