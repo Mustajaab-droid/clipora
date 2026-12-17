@@ -11,8 +11,19 @@ export function setGoogleClientForTests(fake) {
   client = fake;
 }
 
+// Google profile pictures are served from googleusercontent.com; anything else is ignored.
+function profilePicture(value) {
+  if (typeof value !== "string" || !value || value.length > 1000) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && /(^|\.)googleusercontent\.com$/.test(url.hostname) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 // Checks the ID token's signature, expiry, issuer and audience (our client ID) with Google's library.
-// Returns { googleId, email, name } for a verified Google email, otherwise null.
+// Returns { googleId, email, name, picture } for a verified Google email, otherwise null.
 export async function verifyGoogleToken(idToken) {
   const audience = googleClientId();
   client ||= new OAuth2Client();
@@ -23,5 +34,10 @@ export async function verifyGoogleToken(idToken) {
     return null;
   }
   if (!payload?.sub || payload.aud !== audience || payload.email_verified !== true || typeof payload.email !== "string") return null;
-  return { googleId: payload.sub, email: payload.email.trim().toLowerCase(), name: typeof payload.name === "string" ? payload.name : "" };
+  return {
+    googleId: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    name: typeof payload.name === "string" ? payload.name : "",
+    picture: profilePicture(payload.picture),
+  };
 }

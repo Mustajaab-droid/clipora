@@ -1,40 +1,112 @@
-import React, { useEffect, useRef, useState } from "react";
-import { CliporaLogo, IconClose, IconLogout, IconMenu, IconMoon, IconSun } from "./Icons";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { Avatar } from "./Avatar";
+import { CliporaLogo, IconClose, IconFolder, IconGoogle, IconHelp, IconLogout, IconMenu, IconMoon, IconSun, IconVideo } from "./Icons";
 
-function UserMenu({ user, onLogout }) {
+// Menu items that are visible right now (the Dark mode row only shows on phones).
+const menuItems = menu => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].filter(item => item.getClientRects().length > 0);
+function focusMenuItem(menu, index) {
+  const list = menuItems(menu);
+  if (list.length) list[(index + list.length) % list.length].focus();
+}
+
+// Account menu (WAI-ARIA menu button): opens with click, Enter, Space or Arrow keys; Arrow Up/Down, Home and
+// End move between items; Escape, Tab, an outside click or choosing an item closes it.
+function UserMenu({ user, onLogout, theme, onToggleTheme }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const buttonRef = useRef(null);
+  const menuRef = useRef(null);
+  const focusOnOpen = useRef("first");
+  const menuId = useId();
+
+  const focusItem = index => focusMenuItem(menuRef.current, index);
 
   useEffect(() => {
     if (!open) return undefined;
-    const close = event => {
-      if (event.type === "keydown" ? event.key === "Escape" : !ref.current?.contains(event.target)) setOpen(false);
+    focusMenuItem(menuRef.current, focusOnOpen.current === "last" ? -1 : 0);
+    const closeOutside = event => {
+      if (!ref.current?.contains(event.target)) setOpen(false);
     };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
 
+  function openMenu(where = "first") {
+    focusOnOpen.current = where;
+    setOpen(true);
+  }
+
+  function close({ refocus = true } = {}) {
+    setOpen(false);
+    if (refocus) buttonRef.current?.focus();
+  }
+
+  function handleButtonKeyDown(event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      openMenu(event.key === "ArrowUp" ? "last" : "first");
+    }
+  }
+
+  function handleMenuKeyDown(event) {
+    const index = menuItems(menuRef.current).indexOf(document.activeElement);
+    if (event.key === "ArrowDown") focusItem(index + 1);
+    else if (event.key === "ArrowUp") focusItem(index - 1);
+    else if (event.key === "Home") focusItem(0);
+    else if (event.key === "End") focusItem(-1);
+    else if (event.key === "Escape") close();
+    else if (event.key === "Tab") return setOpen(false);
+    else if (event.key === " " && document.activeElement?.tagName === "A") document.activeElement.click();
+    else return undefined;
+    event.preventDefault();
+    return undefined;
+  }
+
+  const name = user.name || user.email;
   return (
     <div className="user-menu" ref={ref}>
-      <button type="button" className="user-chip" aria-haspopup="menu" aria-expanded={open}
-        aria-label={`Account menu for ${user.name}`} onClick={() => setOpen(value => !value)}>
-        <span className="user-initial" aria-hidden="true">{(user.name || user.email || "?").trim().charAt(0).toUpperCase()}</span>
+      <button type="button" ref={buttonRef} className="user-chip" aria-haspopup="menu" aria-expanded={open}
+        aria-controls={open ? menuId : undefined} aria-label={`Account menu for ${name}`}
+        onClick={() => (open ? close() : openMenu())} onKeyDown={handleButtonKeyDown}>
+        <Avatar user={user} size={36} />
       </button>
       {open && (
-        <div className="user-dropdown" role="menu">
+        <div className="user-dropdown">
           <div className="user-dropdown-head">
-            <strong>{user.name}</strong>
-            <span>{user.email}</span>
+            <Avatar user={user} size={44} />
+            <div className="user-dropdown-who">
+              <strong>{user.name}</strong>
+              <span title={user.email}>{user.email}</span>
+              {user.google && (
+                <span className="google-badge"><IconGoogle size={11} />Signed in with Google</span>
+              )}
+            </div>
           </div>
-          <a role="menuitem" href="/projects" onClick={() => setOpen(false)}>Projects</a>
-          <button role="menuitem" type="button" onClick={onLogout}>
-            <IconLogout size={14} />
-            <span>Log out</span>
-          </button>
+          <div id={menuId} role="menu" aria-label="Account" ref={menuRef} onKeyDown={handleMenuKeyDown}>
+            <a role="menuitem" tabIndex={-1} href="/projects" onClick={() => close({ refocus: false })}>
+              <IconFolder /><span>My projects</span>
+            </a>
+            <a role="menuitem" tabIndex={-1} href="/create" onClick={() => close({ refocus: false })}>
+              <IconVideo /><span>Create video</span>
+            </a>
+            <a role="menuitem" tabIndex={-1} href="/contact" onClick={() => close({ refocus: false })}>
+              <IconHelp /><span>Help &amp; contact</span>
+            </a>
+            <div role="separator" className="menu-divider menu-theme-part" />
+            {/* Phones only: there the navbar's own theme button is hidden for logged-in users.
+                The menu stays open, so the switch shows the change. */}
+            <button role="menuitemcheckbox" type="button" tabIndex={-1} aria-checked={theme === "dark"}
+              className="menu-theme-row menu-theme-part" onClick={onToggleTheme}>
+              <IconMoon />
+              <span>Dark mode</span>
+              <span className="menu-switch" aria-hidden="true"><span /></span>
+            </button>
+            <div role="separator" className="menu-divider" />
+            <button role="menuitem" type="button" tabIndex={-1} className="menu-logout"
+              onClick={() => { setOpen(false); onLogout(); }}>
+              <IconLogout size={16} /><span>Log out</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -85,13 +157,13 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
           ))}
         </nav>
 
-        <div className="nav-actions">
+        <div className={`nav-actions ${user ? "has-user" : ""}`}>
           {/* Logged in: Create video, theme toggle, account menu. Logged out: theme toggle, Log in, Sign up. */}
           {user && <a href="/create" className="btn-primary btn-sm nav-cta">Create video</a>}
 
           <button
             type="button"
-            className="icon-pill-btn"
+            className="icon-pill-btn nav-theme-btn"
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             title={theme === "dark" ? "Light mode" : "Dark mode"}
@@ -100,7 +172,7 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
           </button>
 
           {user ? (
-            <UserMenu user={user} onLogout={onLogout} />
+            <UserMenu user={user} onLogout={onLogout} theme={theme} onToggleTheme={onToggleTheme} />
           ) : (
             <>
               <a href="/login" className="btn-secondary btn-sm nav-cta">Log in</a>

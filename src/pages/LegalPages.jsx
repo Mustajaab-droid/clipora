@@ -39,8 +39,9 @@ export function PrivacyPage() {
         <li><strong>Your account:</strong> your name, your email address and your password. We store only a scrambled
           (bcrypt-hashed) version of the password, never the password itself.</li>
         <li><strong>Google sign-in, if you use it:</strong> Google tells us your name, email address, that the email is
-          verified and a Google account ID. We do not receive your Google password, contacts or any other Google data,
-          and we do not store your profile picture.</li>
+          verified, a Google account ID and the web address of your profile picture. We store that address (not the
+          picture itself) only to show your picture as your avatar in Clipora; Google serves the image. We do not
+          receive your Google password, contacts or any other Google data.</li>
         <li><strong>Your projects:</strong> titles, topics, scripts, scene settings and the files made for them:
           generated images, voiceovers, your own voice recordings if you upload one, and rendered videos.</li>
         <li><strong>Messages to us:</strong> what you send through the contact form (name, email, subject, message) and

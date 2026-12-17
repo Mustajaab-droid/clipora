@@ -8,6 +8,8 @@ const UserSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true },
     emailVerified: Boolean,
     googleId: String,
+    // Google profile picture address (googleusercontent.com), saved at Google sign-in for the avatar.
+    avatarUrl: String,
     verificationHash: String,
     verificationExpiresAt: Number,
     resetHash: String,

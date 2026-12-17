@@ -125,6 +125,7 @@ router.post("/google", async (req, res, next) => {
       try {
         const created = await createUser({
           id: crypto.randomUUID(), name, email: google.email, passwordHash: await unusablePassword(), googleId: google.googleId, emailVerified: true,
+          ...(google.picture ? { avatarUrl: google.picture } : {}),
         });
         user = created.user;
         if (created.isFirst) {
@@ -136,9 +137,11 @@ router.post("/google", async (req, res, next) => {
         user = await findUserByEmail(google.email); // Created at the same moment by another request.
       }
     }
-    if (user.googleId !== google.googleId || user.emailVerified === false) {
+    const newPicture = google.picture && user.avatarUrl !== google.picture;
+    if (user.googleId !== google.googleId || user.emailVerified === false || newPicture) {
       // An unverified account's password may have been set by someone else, so it is replaced.
-      user = await linkGoogleAccount(user.id, google.googleId, user.emailVerified === false ? await unusablePassword() : undefined);
+      // The profile picture is saved (or refreshed when it changed on Google) for the account avatar.
+      user = await linkGoogleAccount(user.id, google.googleId, user.emailVerified === false ? await unusablePassword() : undefined, google.picture);
     }
     return res.json(session(user));
   } catch (error) {

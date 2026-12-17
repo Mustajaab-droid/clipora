@@ -53,7 +53,8 @@ test("signup validates input and returns a token without the password hash", asy
   assert.equal((await call("POST", "/api/auth/signup", { body: { name: "A", email: "a@example.com", password: "short" } })).status, 400);
   alice = await signup("Alice", "Alice@Example.com");
   assert.ok(alice.token);
-  assert.deepEqual(Object.keys(alice.user).sort(), ["email", "id", "name"]);
+  assert.deepEqual(Object.keys(alice.user).sort(), ["email", "google", "id", "name"]);
+  assert.equal(alice.user.google, false);
   assert.equal(alice.user.email, "alice@example.com");
   const duplicate = await call("POST", "/api/auth/signup", { body: { name: "Other", email: "alice@example.com", password: "another-pass" } });
   assert.equal(duplicate.status, 409);
@@ -282,8 +283,13 @@ async function gcall(method, url, options = {}) {
 test("Google sign-in creates or links accounts, checks the audience and verified email, and returns a normal session", async () => {
   const { setGoogleClientForTests, googleClientId } = await import("../src/services/googleAuth.js");
   const tokens = {
-    newUser: { sub: "g-new", aud: googleClientId(), email: "New.Person@Gmail.com", email_verified: true, name: "  New   Person " },
-    alice: { sub: "g-alice", aud: googleClientId(), email: "alice@example.com", email_verified: true, name: "Alice G" },
+    newUser: { sub: "g-new", aud: googleClientId(), email: "New.Person@Gmail.com", email_verified: true, name: "  New   Person ",
+      picture: "https://lh3.googleusercontent.com/a/new-person=s96-c" },
+    newUserNewPhoto: { sub: "g-new", aud: googleClientId(), email: "New.Person@Gmail.com", email_verified: true, name: "New Person",
+      picture: "https://lh3.googleusercontent.com/a/new-photo=s96-c" },
+    // A picture that is not on Google's image host is never stored.
+    alice: { sub: "g-alice", aud: googleClientId(), email: "alice@example.com", email_verified: true, name: "Alice G",
+      picture: "https://evil.example/track.png" },
     unverifiedEmail: { sub: "g-x", aud: googleClientId(), email: "x@example.com", email_verified: false, name: "X" },
     otherApp: { sub: "g-y", aud: "someone-else.apps.googleusercontent.com", email: "y@example.com", email_verified: true, name: "Y" },
     taken: { sub: "g-taken", aud: googleClientId(), email: "taken@example.com", email_verified: true, name: "Real Owner" },
@@ -305,20 +311,31 @@ test("Google sign-in creates or links accounts, checks the audience and verified
     const session = await created.json();
     assert.equal(session.user.email, "new.person@gmail.com");
     assert.equal(session.user.name, "New Person");
-    assert.deepEqual(Object.keys(session.user).sort(), ["email", "id", "name"]);
-    assert.equal((await gcall("GET", "/api/auth/me", { token: session.token })).status, 200);
+    assert.deepEqual(Object.keys(session.user).sort(), ["avatarUrl", "email", "google", "id", "name"]);
+    assert.equal(session.user.google, true);
+    assert.equal(session.user.avatarUrl, "https://lh3.googleusercontent.com/a/new-person=s96-c");
+    const me = await gcall("GET", "/api/auth/me", { token: session.token });
+    assert.equal(me.status, 200);
+    assert.equal((await me.json()).user.avatarUrl, "https://lh3.googleusercontent.com/a/new-person=s96-c");
     const stored = (await readUsers()).find(user => user.email === "new.person@gmail.com");
     assert.equal(stored.googleId, "g-new");
     assert.equal(stored.emailVerified, true);
     assert.ok(stored.passwordHash.startsWith("$2"));
     assert.equal(audiences.at(-1), googleClientId());
-    // Signing in again finds the same account.
+    // Signing in again finds the same account; a changed Google picture is saved.
     assert.equal((await (await google("newUser")).json()).user.id, session.user.id);
+    const refreshed = await (await google("newUserNewPhoto")).json();
+    assert.equal(refreshed.user.id, session.user.id);
+    assert.equal(refreshed.user.avatarUrl, "https://lh3.googleusercontent.com/a/new-photo=s96-c");
 
     // Existing password account: linked, and the old password keeps working.
     const linked = await google("alice");
     assert.equal(linked.status, 200);
-    assert.equal((await linked.json()).user.id, alice.user.id);
+    const linkedUser = (await linked.json()).user;
+    assert.equal(linkedUser.id, alice.user.id);
+    assert.equal(linkedUser.google, true);
+    assert.equal(linkedUser.avatarUrl, undefined);
+    assert.equal((await readUsers()).find(user => user.id === alice.user.id).avatarUrl, undefined);
     assert.equal((await readUsers()).find(user => user.id === alice.user.id).googleId, "g-alice");
     assert.equal((await gcall("POST", "/api/auth/login", { body: { email: "alice@example.com", password: "correct-horse" } })).status, 200);
 

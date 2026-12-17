@@ -49,6 +49,9 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   Google sign-in: `GoogleButton.jsx` (GIS popup) → `POST /api/auth/google` (`services/googleAuth.js`, google-auth-library,
   audience = GOOGLE_CLIENT_ID / VITE_GOOGLE_CLIENT_ID, public ID built in as default). Same email → linked + verified
   (an unverified account's password is replaced); new users get an unusable random password ("Forgot password" sets one).
+  Google `picture` (https googleusercontent.com only) is saved as `avatarUrl` and refreshed when it changes; publicUser
+  returns `google` + `avatarUrl`. Navbar account menu (`Navbar.jsx` UserMenu + `Avatar.jsx`): ARIA menu with arrow keys,
+  initial on a name-hashed colour when there is no picture; on ≤740px the theme toggle moves into the menu for logged-in users.
 - Routing: normal paths via `src/router.js` (History API, no library). App catches internal `<a href="/...">` clicks;
   old `#/...` links (and old emails) are upgraded on load. Vercel rewrite, Vite dev and the Express fallback serve index.html.
   Email links use APP_PUBLIC_URL + `/verify-email?token=` / `/reset-password?token=`. Non-home pages are lazy-loaded.

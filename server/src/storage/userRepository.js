@@ -14,8 +14,10 @@ const strip = doc => {
 const conflict = () => Object.assign(new Error("An account with this email already exists."), { status: 409 });
 
 // Public shape returned to the browser. Never includes the password hash.
+// `google` marks accounts that sign in with Google; `avatarUrl` is their Google profile picture, when known.
 export function publicUser(user) {
-  return user ? { id: user.id, name: user.name, email: user.email } : null;
+  if (!user) return null;
+  return { id: user.id, name: user.name, email: user.email, google: Boolean(user.googleId), ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}) };
 }
 
 export async function findUserByEmail(email) {
@@ -76,9 +78,10 @@ export async function consumePasswordReset(hash, passwordHash, now = Date.now())
 
 // Links a Google account to an existing user and marks the email verified (Google checked it).
 // `passwordHash`, when given, replaces the password: used when the account was never verified, so a
-// password chosen by someone else for this email stops working.
-export async function linkGoogleAccount(id, googleId, passwordHash) {
-  const set = { googleId, emailVerified: true, ...(passwordHash ? { passwordHash } : {}) };
+// password chosen by someone else for this email stops working. `avatarUrl`, when given, saves the
+// Google profile picture address.
+export async function linkGoogleAccount(id, googleId, passwordHash, avatarUrl) {
+  const set = { googleId, emailVerified: true, ...(passwordHash ? { passwordHash } : {}), ...(avatarUrl ? { avatarUrl } : {}) };
   if (isMongo()) {
     return strip(await UserModel.findOneAndUpdate({ id }, { $set: set, $unset: { verificationHash: "", verificationExpiresAt: "" } },
       { returnDocument: "after" }).lean());
