@@ -45,6 +45,20 @@ export function ChatWidget({ hidden, user }) {
     if (hidden && TOKEN) loadChatwoot().then(chat => chat?.toggle("close"));
   }, [hidden]);
 
+  // A click or tap outside the open Chatwoot window closes it. Clicks inside the window happen in
+  // its iframe and never reach this page; the holder check covers its frame and edges.
+  useEffect(() => {
+    if (!TOKEN) return undefined;
+    function handlePointerDown(event) {
+      const chat = window.$chatwoot;
+      if (!chat?.isOpen) return;
+      if (event.target instanceof Element && event.target.closest(".woot-widget-holder, .woot--bubble-holder")) return;
+      chat.toggle("close");
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
   // Tell Chatwoot who is chatting; forget them on logout.
   const id = user?.id || "";
   const name = user?.name || "";

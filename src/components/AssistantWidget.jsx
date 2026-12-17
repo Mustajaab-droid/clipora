@@ -11,6 +11,8 @@ const STORE_KEY = "clipora.assistant";
 const MAX_STORED = 40;
 const SEND_COUNT = 10;
 const MAX_LENGTH = 1000;
+// Same breakpoint as the CSS: below it the panel fills the screen, so there is no "outside" to click.
+const FULL_SCREEN = "(max-width: 520px)";
 const WELCOME = "Hi! I’m the Clipora Assistant. Ask me how to make a video, or about styles, voices, exporting or your account.";
 
 function loadState() {
@@ -57,6 +59,7 @@ export function AssistantWidget({ hidden }) {
   const panelId = useId();
   const titleId = useId();
   const bubbleRef = useRef(null);
+  const panelRef = useRef(null);
   const inputRef = useRef(null);
   const listRef = useRef(null);
   const { open, messages } = state;
@@ -82,6 +85,28 @@ export function AssistantWidget({ hidden }) {
   }, [open, hidden]);
 
   const setOpen = value => setState(current => ({ ...current, open: value }));
+
+  // A click or tap outside the panel and its bubble closes the panel (the conversation is kept).
+  useEffect(() => {
+    if (!open || hidden) return undefined;
+    function handlePointerDown(event) {
+      if (window.matchMedia(FULL_SCREEN).matches) return;
+      const target = event.target;
+      if (panelRef.current?.contains(target) || bubbleRef.current?.contains(target)) return;
+      const focusWasInside = panelRef.current?.contains(document.activeElement);
+      setOpen(false);
+      // Like the X button, focus goes back to the bubble, unless the click itself focused
+      // something else (a link, button or text field on the page), which keeps its focus.
+      if (focusWasInside) {
+        setTimeout(() => {
+          const active = document.activeElement;
+          if (!active || active === document.body) bubbleRef.current?.focus({ preventScroll: true });
+        }, 0);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [open, hidden]);
 
   function togglePanel() {
     if (!open) chatwoot?.toggle("close");
@@ -132,7 +157,7 @@ export function AssistantWidget({ hidden }) {
   return (
     <div className="assistant">
       {open && (
-        <section id={panelId} className="assistant-panel" role="dialog" aria-modal="false" aria-labelledby={titleId}
+        <section id={panelId} ref={panelRef} className="assistant-panel" role="dialog" aria-modal="false" aria-labelledby={titleId}
           onKeyDown={event => event.key === "Escape" && closePanel()}>
           <div className="assistant-head">
             <div>

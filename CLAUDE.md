@@ -62,8 +62,8 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   header X-Clipora-Secret = N8N_WEBHOOK_SECRET. "Chat on WhatsApp" (wa.me, `components/WhatsAppLink.jsx`) on Contact + footer
   when VITE_WHATSAPP_NUMBER is set.
 - Clipora Assistant (help chat): `components/AssistantWidget.jsx` = the site's only chat bubble (hidden in the editor), panel
-  with typing indicator, conversation in sessionStorage; "Talk to a human" opens Chatwoot (its own bubble hidden with
-  hideMessageBubble) or links to /contact. `POST /api/assistant/chat` (`routes/assistant.js`, `services/assistant.js`):
+  with typing indicator, conversation in sessionStorage, closes on pointerdown outside it (not at ≤520px, where it is full screen); "Talk to a human" opens Chatwoot (its own bubble hidden with
+  hideMessageBubble; ChatWidget closes it on an outside pointerdown via $chatwoot.isOpen/toggle) or links to /contact. `POST /api/assistant/chat` (`routes/assistant.js`, `services/assistant.js`):
   last 10 messages (user ≤1000 chars) + page path → Gemini (ASSISTANT_GEMINI_API_KEY/MODEL, else GEMINI_*), no login,
   nothing stored, 20 per 10 min per IP (RATE_LIMIT_ASSISTANT). Its system prompt lists Clipora's facts: keep it in step with the app.
 - n8n (self-hosted https://clipora-n8n.onrender.com, v1.123.5) workflows in `automation/` (import-only, not run by the app):
