@@ -84,7 +84,6 @@ test("the system prompt keeps the assistant on Clipora and resists rule changes"
 
 test("a logged-out visitor gets Gemini's reply; the request carries the prompt, history and page", async () => {
   process.env.GEMINI_API_KEY = "planner-key";
-  process.env.GEMINI_MODEL = "gemini-2.5-flash";
   mockGemini();
   const url = await startApp();
   try {
@@ -101,7 +100,7 @@ test("a logged-out visitor gets Gemini's reply; the request carries the prompt, 
     assert.deepEqual(await res.json(), { reply: "Up to 10 minutes." });
     assert.equal(calls.length, 1);
     const [call] = calls;
-    assert.equal(call.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+    assert.equal(call.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
     assert.equal(call.headers["x-goog-api-key"], "planner-key");
     const system = call.body.systemInstruction.parts[0].text;
     assert.ok(system.startsWith(ASSISTANT_INSTRUCTIONS));
@@ -112,7 +111,7 @@ test("a logged-out visitor gets Gemini's reply; the request carries the prompt, 
       { role: "model", parts: [{ text: "Four styles." }] },
       { role: "user", parts: [{ text: "How long can my video be?" }] },
     ]);
-    assert.deepEqual(call.body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+    assert.equal(call.body.generationConfig.thinkingConfig, undefined);
   } finally {
     reset();
   }
@@ -120,7 +119,7 @@ test("a logged-out visitor gets Gemini's reply; the request carries the prompt, 
 
 test("ASSISTANT_GEMINI_* settings are used before GEMINI_*", async () => {
   process.env.GEMINI_API_KEY = "planner-key";
-  process.env.GEMINI_MODEL = "gemini-2.5-flash";
+  process.env.GEMINI_MODEL = "gemini-3.1-flash-lite";
   process.env.ASSISTANT_GEMINI_API_KEY = "assistant-key";
   process.env.ASSISTANT_GEMINI_MODEL = "gemini-3-flash";
   mockGemini();
@@ -228,6 +227,28 @@ test("the assistant allows 20 messages per 10 minutes per IP", async () => {
     const policy = limited.headers.get("ratelimit-policy");
     assert.match(policy, /20;w=600/);
   } finally {
+    reset();
+  }
+});
+
+test("a Gemini 404 is logged with a hint to check the model setting; the visitor sees a friendly error", async () => {
+  process.env.GEMINI_API_KEY = "key";
+  process.env.ASSISTANT_GEMINI_MODEL = "gemini-2.5-flash";
+  mockGemini(404);
+  const url = await startApp();
+  const warn = console.warn;
+  const warnings = [];
+  console.warn = message => warnings.push(String(message));
+  try {
+    const res = await ask(url);
+    assert.equal(res.status, 502);
+    const body = await res.json();
+    assert.match(body.error, /Talk to a human/);
+    assert.doesNotMatch(body.error, /GEMINI_MODEL|404/);
+    assert.ok(warnings.some(text => text.includes('[assistant] Gemini request failed: model "gemini-2.5-flash" not found (HTTP 404) — check GEMINI_MODEL/ASSISTANT_GEMINI_MODEL')),
+      warnings.join("\n"));
+  } finally {
+    console.warn = warn;
     reset();
   }
 });

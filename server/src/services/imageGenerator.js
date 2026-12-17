@@ -4,6 +4,7 @@ import { ffmpegPath } from "./ffmpegBinary.js";
 import crypto from "node:crypto";
 import { buildImagePrompt, expandScenePrompt, needsImageDescription } from "./scriptPlanner.js";
 import { isStickmanStyle, usesLockedCastReferences } from "./stickmanPrompts.js";
+import { geminiFailure, geminiModel } from "./gemini.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -219,7 +220,7 @@ class ImageReviewError extends Error {}
 async function verifyCharacterImage(buffer, scene) {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || process.env.IMAGE_REVIEW === "off") return;
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = geminiModel();
   const mimeType = buffer[0] === 0xff && buffer[1] === 0xd8 ? "image/jpeg"
     : buffer.subarray(8, 12).toString() === "WEBP" ? "image/webp" : "image/png";
   let issue;
@@ -242,7 +243,7 @@ async function verifyCharacterImage(buffer, scene) {
       }),
       signal: AbortSignal.timeout(20000),
     });
-    if (!response.ok) throw new Error("Image review HTTP " + response.status);
+    if (!response.ok) throw new Error("Image review " + geminiFailure(response.status, model));
     const data = await response.json();
     issue = JSON.parse(data.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text).join("") || "{}").issue;
     if (typeof issue !== "string") throw new Error("Invalid image review");

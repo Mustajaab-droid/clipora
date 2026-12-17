@@ -1,5 +1,6 @@
 // "Clipora Assistant": the website's help chat. Answers questions about Clipora with Gemini.
 // Conversations are never stored: each request carries the last few messages from the browser.
+import { DEFAULT_GEMINI_MODEL, geminiFailure } from "./gemini.js";
 
 export const ASSISTANT_LIMITS = { messages: 10, userText: 1000, assistantText: 2000, page: 100 };
 const TIMEOUT_MS = () => Number(process.env.ASSISTANT_TIMEOUT_MS) || 20000;
@@ -76,7 +77,7 @@ Formats: 9:16 (Shorts, Reels, TikTok) or 16:9 (YouTube).
 
 export const assistantConfig = () => ({
   key: process.env.ASSISTANT_GEMINI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() || "",
-  model: process.env.ASSISTANT_GEMINI_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+  model: process.env.ASSISTANT_GEMINI_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
 });
 
 export class AssistantError extends Error {
@@ -96,7 +97,7 @@ export function assistantRequest(messages, page, model) {
     generationConfig: {
       temperature: 0.3,
       maxOutputTokens: 700,
-      // Gemini 2.5 thinks by default, which slows replies and spends free quota (same as the planner).
+      // Older Gemini 2.5 models think by default, which slows replies and spends free quota (same as the planner).
       ...(model.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
@@ -120,7 +121,7 @@ export async function askAssistant(messages, page) {
   } catch (error) {
     throw new AssistantError(error?.name === "TimeoutError" ? "timed out" : "connection failed");
   }
-  if (!response.ok) throw new AssistantError("HTTP " + response.status, response.status);
+  if (!response.ok) throw new AssistantError(geminiFailure(response.status, model), response.status);
   const data = await response.json().catch(() => null);
   const candidate = data?.candidates?.[0];
   const text = (candidate?.content?.parts || [])

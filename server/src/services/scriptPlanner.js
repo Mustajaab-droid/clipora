@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ANCIENT_HUMAN_ART, ANCIENT_HUMAN_SCRIPT, ANCIENT_HUMAN_SHOTS, isStickmanStyle, usesLockedCastReferences, usesRomanSetting, ROMAN_ART, ROMAN_SCRIPT, ROMAN_SETTING, ROMAN_SHOTS, STICKMAN_ART, STICKMAN_SCRIPT, STICKMAN_SHOTS } from "./stickmanPrompts.js";
 import { sanitizeMoment } from "../validation/project.js";
+import { geminiFailure, geminiModel } from "./gemini.js";
 
 export const MIN_TARGET_SECONDS = 15;
 export const MAX_TARGET_SECONDS = 600;
@@ -242,7 +243,7 @@ export function buildImagePrompt(scene, style, aspectRatio, limit = 2048, topic)
 }
 
 // ---------------------------------------------------------------------------
-// Free LLM providers: Groq first, then Gemini 2.5 Flash. The built-in planner covers everything else.
+// Free LLM providers: Groq first, then Gemini (GEMINI_MODEL, default gemini-3.1-flash-lite). The built-in planner covers everything else.
 // ---------------------------------------------------------------------------
 const PROVIDER_TIMEOUT_MS = () => Number(process.env.PLANNER_TIMEOUT_MS) || 45000;
 
@@ -269,9 +270,10 @@ function providerList() {
     });
   }
   if (geminiKey) {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    const model = geminiModel();
     providers.push({
       name: "Gemini",
+      model,
       url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
       headers: { "x-goog-api-key": geminiKey },
       body: (prompt, schema) => ({
@@ -280,7 +282,7 @@ function providerList() {
           responseMimeType: "application/json",
           responseJsonSchema: schema,
           maxOutputTokens: 8192,
-          // Gemini 2.5 thinks by default, which spends the free quota and can cut the JSON short.
+          // Older Gemini 2.5 models think by default, which spends the free quota and can cut the JSON short.
           ...(model.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       }),
@@ -303,7 +305,8 @@ export class PlannerUnavailableError extends Error {
   }
 }
 
-function describeFailure(name, error, status) {
+function describeFailure(name, error, status, model) {
+  if (status === 404 && model) return name + ": " + geminiFailure(404, model);
   if (status === 429) return name + ": free quota or rate limit reached (HTTP 429)";
   if (status === 503) return name + ": service busy (HTTP 503)";
   if (status) return name + ": HTTP " + status;
@@ -346,7 +349,7 @@ async function requestPlan(prompt, reportProvider, isValid, schema, draftIssue) 
         reportProvider(provider.name);
         return result;
       } catch (error) {
-        errors.push(describeFailure(provider.name, error, status));
+        errors.push(describeFailure(provider.name, error, status, provider.model));
         break;
       }
     }

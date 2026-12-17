@@ -17,7 +17,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   Cloudinary are required; server logs `[deploy]` warnings in production when either (or JWT_SECRET) is missing.
 
 ## Pipeline
-1. Plan (`server/src/services/scriptPlanner.js`): Groq → Gemini 2.5 Flash → built-in local planner
+1. Plan (`server/src/services/scriptPlanner.js`): Groq → Gemini (`GEMINI_MODEL`, default gemini-3.1-flash-lite via `services/gemini.js`; 404 logs a model-name hint) → built-in local planner
    (deterministic, no network; used on missing keys, 429/503, timeouts or bad JSON). $0 only: no paid APIs, no Colab.
    Script first, then beats of 8–13 words (3–4 s), storyboarded in batches of 8 with a locked palette and cast.
    Camera motion alternates push/pull (`assembleMotion`); optional `moment` card per scene (headline/stat/quote).

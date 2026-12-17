@@ -98,7 +98,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: "What happens if the AI script service is down or out of quota?",
-    a: "Clipora tries Groq first, then Gemini 2.5 Flash. You can also paste your own script and write or upload visuals for each shot.",
+    a: "Clipora tries Groq first, then Google Gemini. You can also paste your own script and write or upload visuals for each shot.",
   },
   {
     q: "How does the camera motion work?",

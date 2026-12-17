@@ -123,9 +123,10 @@ test("Ancient Human keeps the action and its object together in the same beat", 
   ]);
 });
 
-test("Gemini 2.5 Flash takes over when Groq returns a quota error", async () => {
+test("Gemini (default gemini-3.1-flash-lite) takes over when Groq returns a quota error", async () => {
   process.env.GROQ_API_KEY = "groq-test";
   process.env.GEMINI_API_KEY = "gemini-test";
+  process.env.GEMINI_MODEL = "";
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push(url);
@@ -133,7 +134,7 @@ test("Gemini 2.5 Flash takes over when Groq returns a quota error", async () => 
       assert.equal(init.headers.Authorization, "Bearer groq-test");
       return new Response("{}", { status: 429 });
     }
-    assert.match(url, /models\/gemini-2\.5-flash:generateContent$/);
+    assert.match(url, /models\/gemini-3\.1-flash-lite:generateContent$/);
     assert.match(JSON.parse(init.body).contents[0].parts[0].text, /On Mars/);
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ palette: "amber", characters: {}, scenes: [{ title: "Quiet", scene: "A silent handheld radio rests on the scratched steel desk inside a Mars shelter. A small window reveals the red hillside, and a narrow strip of afternoon light catches the dusty antenna.", camera: "close-up", characterIds: [] }] }) }] } }] });
   };
@@ -236,4 +237,24 @@ test("invalid storyboard JSON falls back to the built-in planner for that batch"
   const { scenes, provider } = await planScenesFromTopic({ topic: "Tides", script: "The tide pulls back twice a day. The beach changes shape every time." });
   assert.equal(provider, "Built-in");
   assert.equal(scenes.length, 2);
+});
+
+test("a retired Gemini model (HTTP 404) is logged with a hint to check the model setting", async () => {
+  process.env.GEMINI_API_KEY = "gemini-test";
+  process.env.GEMINI_MODEL = "gemini-2.5-flash";
+  globalThis.fetch = async () => Response.json({ error: { code: 404, status: "NOT_FOUND" } }, { status: 404 });
+  const warn = console.warn;
+  const warnings = [];
+  console.warn = message => warnings.push(String(message));
+  try {
+    const result = await planScenesFromTopic({ topic: "On Mars", script: "The radio goes quiet." });
+    assert.notEqual(result.provider, "Gemini", "the built-in planner takes over");
+  } finally {
+    console.warn = warn;
+    delete process.env.GEMINI_MODEL;
+  }
+  assert.ok(
+    warnings.some(text => text.includes('Gemini: model "gemini-2.5-flash" not found (HTTP 404) — check GEMINI_MODEL/ASSISTANT_GEMINI_MODEL')),
+    warnings.join("\n"),
+  );
 });

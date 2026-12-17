@@ -27,7 +27,7 @@ The workflows read their settings from n8n's environment variables, so no keys a
 | `WAHA_API_KEY` | *(long random text)* | The same value as `WAHA_API_KEY` on the WAHA server. |
 | `ADMIN_WHATSAPP` | `923001234567@c.us` | **Your** WhatsApp number in WAHA chat ID format: country code + number, no `+`, no leading `0`, then `@c.us`. Alerts go here. |
 | `GEMINI_API_KEY` | *(from Google AI Studio)* | Free key from https://aistudio.google.com/apikey. |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name (if empty, `gemini-2.5-flash` is used). Use a current Flash model listed in Google AI Studio. |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Gemini model name (if empty, `gemini-3.1-flash-lite` is used). Use a current model listed in Google AI Studio; a retired name makes Gemini answer 404 and the sender gets the fallback message. |
 | `CLIPORA_WEBHOOK_SECRET` | *(long random text)* | Must be **exactly the same** as `N8N_WEBHOOK_SECRET` on the Clipora backend (Render). |
 | `N8N_BLOCK_ENV_ACCESS_IN_NODE` | `false` | Lets workflows read the variables above with `{{ $env.NAME }}`. (`false` is already the default in n8n 1.x; setting it makes sure.) |
 
