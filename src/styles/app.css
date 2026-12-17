@@ -2461,10 +2461,88 @@ select {
   text-align: center;
 }
 
+/* Google's button: a same-size skeleton holds its place until the iframe has drawn. */
 .google-button {
+  position: relative;
   display: flex;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--google-height, 40px);
+}
+
+.google-button.is-loading .google-button-holder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.google-skeleton {
+  display: block;
+  max-width: 100%;
+  height: var(--google-height, 40px);
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: linear-gradient(90deg, var(--surface) 0%, var(--line) 50%, var(--surface) 100%) 0 0 / 200% 100%;
+  animation: google-skeleton 1.2s ease-in-out infinite;
+}
+
+@keyframes google-skeleton {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.google-unavailable {
+  margin: 0;
+  text-align: center;
+}
+
+/* "Signing you in…" covers the Google button while the server answers. */
+.auth-provider {
+  position: relative;
+}
+
+.google-signing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--google-height, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.google-signing-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: google-spin 0.8s linear infinite;
+}
+
+@keyframes google-spin {
+  to { transform: rotate(360deg); }
+}
+
+.auth-provider .auth-wake-note {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .google-skeleton,
+  .google-signing-spinner {
+    animation-duration: 2.4s;
+  }
 }
 
 .auth-divider {
@@ -3937,7 +4015,7 @@ select {
 .contact-side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -3945,7 +4023,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px 18px;
+  padding: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -4015,6 +4093,43 @@ select {
 .contact-card h2 {
   margin: 0;
   font-size: 1.2rem;
+}
+
+/* A slightly more compact form so it ends level with the cards beside it. */
+.contact-form-card {
+  gap: 10px;
+  padding: clamp(20px, 2.2vw, 22px);
+}
+
+.contact-form-card .auth-form {
+  gap: 10px;
+}
+
+.contact-form-card .form-field {
+  gap: 4px;
+}
+
+.contact-form-card textarea {
+  min-height: 94px;
+  resize: vertical;
+}
+
+.contact-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+/* One column: nothing to line up with, so the message box gets more room again. */
+@media (max-width: 900px) {
+  .contact-form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .contact-form-card .form-field textarea {
+    min-height: 120px;
+  }
 }
 
 .contact-form-card {

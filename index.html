@@ -55,6 +55,11 @@
     <noscript>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" />
     </noscript>
+
+    <!-- Google sign-in: connect and download early so the button appears fast on the login pages.
+         The script does nothing until GoogleButton initializes it; if it fails, email sign-in still works. -->
+    <link rel="preconnect" href="https://accounts.google.com" />
+    <script src="https://accounts.google.com/gsi/client" async defer onerror="window.__cliporaGsiFailed=true"></script>
   </head>
   <body>
     <div id="root"></div>

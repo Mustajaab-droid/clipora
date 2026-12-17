@@ -121,6 +121,7 @@ export function ContactPage({ user }) {
             </div>
           ) : (
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
+              <div className="contact-form-row">
               <div className="form-field">
                 <label htmlFor="contact-name">Name</label>
                 <input id="contact-name" type="text" autoComplete="name" required maxLength={LIMITS.name}
@@ -130,6 +131,7 @@ export function ContactPage({ user }) {
                 <label htmlFor="contact-email">Email</label>
                 <input id="contact-email" type="email" autoComplete="email" required maxLength={254}
                   value={form.email} onChange={update("email")} disabled={busy} />
+              </div>
               </div>
               <div className="form-field">
                 <div className="field-label-row">
@@ -144,7 +146,7 @@ export function ContactPage({ user }) {
                   <label htmlFor="contact-message">Message</label>
                   <span className="field-hint">{form.message.length}/{LIMITS.message}</span>
                 </div>
-                <textarea id="contact-message" rows={5} required minLength={10} maxLength={LIMITS.message}
+                <textarea id="contact-message" rows={3} required minLength={10} maxLength={LIMITS.message}
                   value={form.message} onChange={update("message")} disabled={busy} />
               </div>
               {/* Honeypot: hidden from people, often filled in by spam bots. */}

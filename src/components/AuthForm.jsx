@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { googleLoginApi, loginApi, resendVerificationApi, signupApi, verifyEmailApi } from "../api/authApi";
 import { GOOGLE_CLIENT_ID, GoogleButton } from "./GoogleButton";
 import { CliporaLogo, IconCheck, IconDownload, IconEye, IconMic, IconSparkles } from "./Icons";
@@ -42,6 +42,8 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
   const [message, setMessage] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [slowServer, setSlowServer] = useState(false);
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : "";
 
   async function handleSubmit(event) {
@@ -73,10 +75,21 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
     }
   }
 
+  // While Google sign-in waits for the server, mention the free host's cold start after 8 s.
+  useEffect(() => {
+    if (!googleBusy) {
+      setSlowServer(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlowServer(true), 8000);
+    return () => clearTimeout(timer);
+  }, [googleBusy]);
+
   // Google's button returns an ID token; the server checks it and answers with our normal login.
   async function handleGoogle(credential) {
     if (busy) return;
     setBusy(true);
+    setGoogleBusy(true);
     setError("");
     setMessage("");
     try {
@@ -85,6 +98,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
       setError(err.message);
     } finally {
       setBusy(false);
+      setGoogleBusy(false);
     }
   }
 
@@ -147,6 +161,12 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
             <GoogleButton text={isSignup ? "signup_with" : "signin_with"}
               theme={document.documentElement.dataset.theme}
               onCredential={handleGoogle} onError={setError} />
+            {googleBusy && <div className="google-signing" role="status">
+              <span className="google-signing-spinner" aria-hidden="true" />Signing you in…
+            </div>}
+            {googleBusy && slowServer && <p className="field-hint auth-wake-note" role="status">
+              Server is waking up, this can take up to a minute.
+            </p>}
           </div>
           <div className="auth-divider">or continue with email</div>
         </>}
@@ -184,7 +204,7 @@ export function AuthForm({ mode, next = "", onAuthenticated }) {
           {message && <p role="status">{message}</p>}
 
           <button type="submit" className="btn-primary auth-submit" disabled={busy}>
-            {busy ? (isSignup ? "Creating account…" : "Logging in…") : (isSignup ? "Create account" : "Log in")}
+            {busy && !googleBusy ? (isSignup ? "Creating account…" : "Logging in…") : (isSignup ? "Create account" : "Log in")}
           </button>
           {!isSignup && <button type="submit" value="resend" className="link-button" disabled={busy}>Resend verification email</button>}
         </form>
