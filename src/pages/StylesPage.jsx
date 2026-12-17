@@ -8,7 +8,6 @@ export function StylesPage() {
     <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
-          <span className="eyebrow">CLIPORA STYLES</span>
           <h1 className="page-title">Video styles</h1>
           <p className="page-subtitle">Preview each style and pick one for your next project.</p>
         </div>

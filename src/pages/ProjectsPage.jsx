@@ -65,7 +65,6 @@ export function ProjectsPage({ projects, loaded = true, syncMode = "local", onDe
     <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
-          <span className="eyebrow">Projects</span>
           <h1 className="page-title">Your videos</h1>
           <p className="page-subtitle">
             {projects.length} {projects.length === 1 ? "project" : "projects"} · {counts.rendered} rendered · {counts.ready} ready to export{syncLabel}

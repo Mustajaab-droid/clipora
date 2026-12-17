@@ -50,7 +50,6 @@ export function ContactPage({ user }) {
     <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
-          <span className="eyebrow">CONTACT</span>
           <h1 className="page-title">Contact us</h1>
           <p className="page-subtitle">Questions, feedback or a problem with a video? We’re happy to help.</p>
         </div>

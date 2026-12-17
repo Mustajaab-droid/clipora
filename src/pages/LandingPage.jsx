@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FAQ_ITEMS, HERO_CAROUSEL_ITEMS, MARQUEE_TEMPLATES } from "../data/showcase";
 import { VIDEO_STYLES } from "../data/styles";
 import { motionLabel } from "../data/motion";
-import { IconChevronDown, IconChevronLeft, IconChevronRight, IconPause, IconPlay } from "../components/Icons";
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconPause, IconPlay, IconSparkles } from "../components/Icons";
 import { StagePreview } from "../components/StagePreview";
 import { LazyVideo } from "../components/LazyVideo";
 
@@ -68,7 +68,6 @@ function StyleTabs({ startHref }) {
   return (
     <section className="container section-block" aria-labelledby="styles-heading">
       <div className="section-head-left">
-        <span className="section-label">Styles</span>
         <h2 className="section-heading" id="styles-heading">Choose a look for your story</h2>
         <p className="section-sub">Preview the artwork and camera movement for each style.</p>
       </div>
@@ -156,7 +155,7 @@ export function LandingPage({ loggedIn = false }) {
     <main id="main-content" className="landing-page">
       <section className="hero-split container">
         <div className="hero-split-copy">
-          <span className="frame-meta">9:16 and 16:9 · Stickman animation and dark cartoon</span>
+          <span className="hero-badge"><IconSparkles size={14} />AI faceless video generator</span>
           <h1 className="hero-title">
             Faceless shorts,
             <br />
@@ -216,7 +215,6 @@ export function LandingPage({ loggedIn = false }) {
 
       <section className="container section-block" aria-labelledby="workflow-heading">
         <div className="section-head-left">
-          <span className="section-label">Workflow</span>
           <h2 className="section-heading" id="workflow-heading">From one topic to a finished MP4</h2>
         </div>
         <ol className="workflow-strip">
@@ -232,7 +230,6 @@ export function LandingPage({ loggedIn = false }) {
 
       <section className="container section-block">
         <div className="section-head-left">
-          <span className="section-label">16:9</span>
           <h2 className="section-heading">Widescreen clips for YouTube</h2>
         </div>
         <div className="wide-clips-grid">
@@ -252,7 +249,6 @@ export function LandingPage({ loggedIn = false }) {
 
       <section className="container section-block faq-section">
         <div className="section-head-left">
-          <span className="section-label">Questions</span>
           <h2 className="section-heading">Before you start</h2>
         </div>
         <div className="faq-box">

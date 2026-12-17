@@ -3,12 +3,11 @@ import React from "react";
 // Served at the real addresses /privacy and /terms (no "#"), so Google's consent screen can link to them.
 const UPDATED = "17 December 2026";
 
-function LegalPage({ eyebrow, title, intro, children }) {
+function LegalPage({ title, intro, children }) {
   return (
     <main id="main-content" className="container page-wrap">
       <div className="page-header">
         <div>
-          <span className="eyebrow">{eyebrow}</span>
           <h1 className="page-title">{title}</h1>
           <p className="page-subtitle">Last updated: {UPDATED}</p>
         </div>
@@ -26,7 +25,6 @@ const ContactLink = () => <a href="/contact">Contact page</a>;
 export function PrivacyPage() {
   return (
     <LegalPage
-      eyebrow="PRIVACY"
       title="Privacy Policy"
       intro={<>
         Clipora is a university project made by Muhammad Mustajaab Ul Haq and Muhammad Zain Saeed at COMSATS University
@@ -129,7 +127,6 @@ export function PrivacyPage() {
 export function TermsPage() {
   return (
     <LegalPage
-      eyebrow="TERMS"
       title="Terms of Service"
       intro={<>
         Clipora is a free university project made by Muhammad Mustajaab Ul Haq and Muhammad Zain Saeed at COMSATS
