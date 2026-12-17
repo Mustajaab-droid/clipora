@@ -3243,6 +3243,11 @@ select {
   color: var(--muted);
 }
 
+.assistant-head p a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .assistant-icon-btn {
   width: 34px;
   height: 34px;

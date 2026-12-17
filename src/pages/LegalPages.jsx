@@ -1,7 +1,7 @@
 import React from "react";
 
 // Served at the real addresses /privacy and /terms (no "#"), so Google's consent screen can link to them.
-const UPDATED = "14 December 2026";
+const UPDATED = "17 December 2026";
 
 function LegalPage({ eyebrow, title, intro, children }) {
   return (
@@ -47,8 +47,9 @@ export function PrivacyPage() {
           through the live chat. If you are logged in, the chat also receives your name and email so we know who is
           writing.</li>
         <li><strong>In your browser:</strong> we keep your login token, your light/dark choice and a copy of your projects
-          in your browser’s local storage so the app works smoothly. Google’s sign-in button and the chat widget may set
-          their own cookies.</li>
+          in your browser’s local storage so the app works smoothly. Your Clipora Assistant conversation is kept only in
+          this browser tab (session storage) and is gone when you close the tab. Google’s sign-in button and the chat
+          widget may set their own cookies.</li>
       </ul>
 
       <h2>Why we use it</h2>
@@ -64,7 +65,8 @@ export function PrivacyPage() {
         <li><strong>MongoDB Atlas</strong>: database for accounts and projects.</li>
         <li><strong>Cloudinary</strong>: storage for images, voiceovers, recordings and videos.</li>
         <li><strong>Render</strong>: runs our server. <strong>Vercel</strong>: serves the website.</li>
-        <li><strong>Groq</strong> and <strong>Google Gemini</strong>: receive your topic or script to write the scenes.</li>
+        <li><strong>Groq</strong> and <strong>Google Gemini</strong>: receive your topic or script to write the scenes.
+          Google Gemini also answers the Clipora Assistant (see below).</li>
         <li><strong>Cloudflare Workers AI</strong> (and, as backups, Pollinations and Hugging Face): receive image
           descriptions to draw the scenes.</li>
         <li><strong>Microsoft Edge voices</strong>: receive the narration text to create the voiceover.</li>
@@ -75,6 +77,19 @@ export function PrivacyPage() {
       <p>
         These services may process data outside Pakistan. Their own privacy policies also apply. Please don’t put
         sensitive personal information in your scripts, since the text is sent to the AI services above.
+      </p>
+
+      <h2>The Clipora Assistant (AI chat)</h2>
+      <p>
+        The chat bubble in the corner of the website is an AI assistant. When you send it a message, your message, the
+        last few messages of the conversation and the address of the page you are on are sent to{" "}
+        <strong>Google Gemini</strong> to write the answer. <strong>Clipora does not store these conversations</strong> on
+        its server; they stay only in your browser tab. Because Clipora uses Gemini’s free tier, Google may keep and use
+        what is sent under its{" "}
+        <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini API terms</a>,
+        for example to improve its products (people at Google may read it).{" "}
+        <strong>Please don’t share personal or sensitive information in the chat</strong>, such as passwords, phone
+        numbers, addresses or payment details. To reach a person instead, use “Talk to a human” or the <ContactLink />.
       </p>
 
       <h2>How long we keep it</h2>

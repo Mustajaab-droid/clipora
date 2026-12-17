@@ -137,7 +137,7 @@ export function AssistantWidget({ hidden }) {
           <div className="assistant-head">
             <div>
               <h2 id={titleId}>Clipora Assistant</h2>
-              <p>AI answers about Clipora</p>
+              <p>AI answers by Gemini. Don’t share personal info. <a href="/privacy">Privacy</a></p>
             </div>
             <button type="button" className="assistant-icon-btn" aria-label="Close Clipora Assistant" onClick={closePanel}>
               <IconClose size={18} />
