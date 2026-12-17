@@ -3204,10 +3204,13 @@ select {
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--primary);
 }
 
+/* Desktop and tablet: about 440 x 640, never wider than 92vw or taller than 80vh. The last height limit
+   keeps it clear of the 65px navbar: the panel ends 88px above the bottom (bubble 56 + gaps 20 + 12),
+   so 168px = 88 + 65 + 15px of breathing room. Phones (520px and below) are full screen, further down. */
 .assistant-panel {
-  width: min(380px, calc(100vw - 40px));
-  height: min(560px, calc(100vh - 116px));
-  height: min(560px, calc(100dvh - 116px));
+  width: min(440px, 92vw);
+  height: min(640px, 80vh, calc(100vh - 168px));
+  height: min(640px, 80dvh, calc(100dvh - 168px));
   display: flex;
   flex-direction: column;
   background: var(--surface-elevated);
@@ -3277,7 +3280,8 @@ select {
 
 .assistant-msg {
   margin: 0;
-  max-width: 85%;
+  /* Comfortable line length in the wider panel (about 50 characters). */
+  max-width: min(85%, 360px);
   padding: 9px 12px;
   border-radius: var(--radius-md);
   font-size: 0.92rem;
