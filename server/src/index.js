@@ -11,6 +11,7 @@ import aiRouter from "./routes/ai.js";
 import renderRouter from "./routes/render.js";
 import authRouter from "./routes/auth.js";
 import contactRouter from "./routes/contact.js";
+import assistantRouter from "./routes/assistant.js";
 import { requireAuth } from "./middleware/auth.js";
 import { plannerProviders } from "./services/scriptPlanner.js";
 import { imageProvider } from "./services/imageGenerator.js";
@@ -59,6 +60,14 @@ export function createApp() {
   app.use("/api/render", (req, res, next) => (req.method === "GET" ? next() : renderLimiter(req, res, next)));
   // Contact form messages per IP, against spam.
   app.use("/api/contact", limiter(15, Number(process.env.RATE_LIMIT_CONTACT) || 5));
+  // Assistant chat messages per IP (it is open to logged-out visitors and spends Gemini quota).
+  app.use("/api/assistant", rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: Number(process.env.RATE_LIMIT_ASSISTANT) || 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { error: "You’ve sent a lot of messages. Please wait a few minutes, or press “Talk to a human”.", useHuman: true },
+  }));
 
   app.use("/assets", express.static(ASSETS_DIR));
   app.use("/rendered", express.static(RENDERED_DIR));
@@ -77,6 +86,7 @@ export function createApp() {
 
   app.use("/api/auth", authRouter);
   app.use("/api/contact", contactRouter);
+  app.use("/api/assistant", assistantRouter);
   app.use("/api/projects", requireAuth, projectsRouter);
   // /api/ai keeps GET /voices and POST /voice-preview public; the router requires a login for the rest.
   app.use("/api/ai", aiRouter);

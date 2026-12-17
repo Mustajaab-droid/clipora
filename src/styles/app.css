@@ -3160,6 +3160,290 @@ select {
   display: none !important;
 }
 
+/* Clipora Assistant: the one chat bubble (bottom right). Hidden in the editor. */
+.assistant {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.assistant > * {
+  pointer-events: auto;
+}
+
+.assistant-bubble {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--primary-solid);
+  color: #ffffff;
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  transition: background-color 0.18s var(--ease), transform 0.18s var(--ease);
+}
+
+.assistant-bubble:hover {
+  background: var(--primary-solid-hover);
+  transform: translateY(-1px);
+}
+
+.assistant-bubble:focus-visible,
+.assistant-send:focus-visible,
+.assistant-icon-btn:focus-visible,
+.assistant-text-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--primary);
+}
+
+.assistant-panel {
+  width: min(380px, calc(100vw - 40px));
+  height: min(560px, calc(100vh - 116px));
+  height: min(560px, calc(100dvh - 116px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-elevated);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.assistant-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.assistant-head p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.assistant-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.assistant-icon-btn:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.assistant-messages {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.assistant-msg {
+  margin: 0;
+  max-width: 85%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-msg.is-assistant {
+  align-self: flex-start;
+  background: var(--surface);
+  border-bottom-left-radius: 4px;
+}
+
+.assistant-msg.is-user {
+  align-self: flex-end;
+  background: var(--primary-solid);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+}
+
+.assistant-msg a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.assistant-typing > span[aria-hidden] {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.assistant-typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: assistant-dot 1.2s infinite ease-in-out;
+}
+
+.assistant-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.assistant-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes assistant-dot {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+.assistant-error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.assistant-human {
+  display: flex;
+  justify-content: center;
+  padding: 0 16px 8px;
+}
+
+.assistant-text-btn {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.assistant-text-btn:hover {
+  background: var(--surface);
+}
+
+.assistant-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.assistant-form textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 120px;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  field-sizing: content;
+}
+
+.assistant-form textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.assistant-send {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary-solid);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.assistant-send:hover:not(:disabled) {
+  background: var(--primary-solid-hover);
+}
+
+.assistant-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 520px) {
+  .assistant {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .assistant-panel {
+    width: 100%;
+    height: calc(100vh - 92px);
+    height: calc(100dvh - 92px);
+  }
+
+  .assistant-bubble {
+    width: 52px;
+    height: 52px;
+  }
+
+  .assistant-form textarea {
+    font-size: 16px; /* stops iOS from zooming in on focus */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-typing i {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .assistant-bubble {
+    transition: none;
+  }
+}
+
 /* Contact page */
 .contact-grid {
   display: grid;

@@ -1,0 +1,187 @@
+import React, { useEffect, useId, useRef, useState } from "react";
+import { assistantChatApi } from "../api/authApi";
+import { whenChatReady } from "./ChatWidget";
+import { IconArrowUp, IconChat, IconClose } from "./Icons";
+
+// "Clipora Assistant": the site's single chat bubble. Answers come from POST /api/assistant/chat;
+// "Talk to a human" opens Chatwoot (whose own bubble is hidden) or, without it, the Contact page.
+// The conversation lives only in this tab (sessionStorage); the server stores nothing.
+
+const STORE_KEY = "clipora.assistant";
+const MAX_STORED = 40;
+const SEND_COUNT = 10;
+const MAX_LENGTH = 1000;
+const WELCOME = "Hi! I’m the Clipora Assistant. Ask me how to make a video, or about styles, voices, exporting or your account.";
+
+function loadState() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORE_KEY) || "null");
+    const messages = Array.isArray(saved?.messages)
+      ? saved.messages.filter(item => (item?.role === "user" || item?.role === "assistant") && typeof item.text === "string")
+      : [];
+    return { open: saved?.open === true, messages: messages.slice(-MAX_STORED) };
+  } catch {
+    return { open: false, messages: [] };
+  }
+}
+
+function saveState(state) {
+  try {
+    sessionStorage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch {
+    // Storage full or disabled: the chat still works until the page reloads.
+  }
+}
+
+// Plain text with clickable https links. Markdown bold/bullets that slip through are tidied up.
+function MessageText({ text }) {
+  const clean = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^\s*[*-]\s+/gm, "• ");
+  return clean.split(/(https:\/\/[^\s)]+)/g).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const href = part.replace(/[.,;:!?]+$/, "");
+    return (
+      <React.Fragment key={index}>
+        <a href={href} target="_blank" rel="noopener noreferrer">{href}</a>
+        {part.slice(href.length)}
+      </React.Fragment>
+    );
+  });
+}
+
+export function AssistantWidget({ hidden }) {
+  const [state, setState] = useState(loadState);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [chatwoot, setChatwoot] = useState(null);
+  const panelId = useId();
+  const titleId = useId();
+  const bubbleRef = useRef(null);
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+  const { open, messages } = state;
+
+  useEffect(() => saveState(state), [state]);
+
+  useEffect(() => {
+    let active = true;
+    whenChatReady().then(instance => {
+      if (active && instance) setChatwoot(() => instance);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Newest message in view; typing goes straight into the box when the panel opens.
+  useEffect(() => {
+    if (open && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [open, messages.length, busy, error]);
+  useEffect(() => {
+    if (open && !hidden) inputRef.current?.focus();
+  }, [open, hidden]);
+
+  const setOpen = value => setState(current => ({ ...current, open: value }));
+
+  function togglePanel() {
+    if (!open) chatwoot?.toggle("close");
+    setOpen(!open);
+  }
+
+  function closePanel() {
+    setOpen(false);
+    bubbleRef.current?.focus();
+  }
+
+  // With Chatwoot loaded: open its live chat. Without it, the link goes to the Contact page.
+  function talkToHuman() {
+    setOpen(false);
+    chatwoot?.toggle("open");
+  }
+
+  async function send(event) {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (!text || busy) return;
+    const question = { role: "user", text: text.slice(0, MAX_LENGTH) };
+    const history = [...messages, question];
+    setState(current => ({ ...current, messages: history.slice(-MAX_STORED) }));
+    setDraft("");
+    setError("");
+    setBusy(true);
+    try {
+      const { reply } = await assistantChatApi(history.slice(-SEND_COUNT), window.location.pathname);
+      setState(current => ({ ...current, messages: [...current.messages, { role: "assistant", text: reply }].slice(-MAX_STORED) }));
+    } catch (err) {
+      // Take the question back out, so it can be sent again as it was.
+      setState(current => ({ ...current, messages: current.messages.filter(item => item !== question) }));
+      setDraft(current => current || text);
+      setError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
+  }
+
+  if (hidden) return null;
+
+  return (
+    <div className="assistant">
+      {open && (
+        <section id={panelId} className="assistant-panel" role="dialog" aria-modal="false" aria-labelledby={titleId}
+          onKeyDown={event => event.key === "Escape" && closePanel()}>
+          <div className="assistant-head">
+            <div>
+              <h2 id={titleId}>Clipora Assistant</h2>
+              <p>AI answers about Clipora</p>
+            </div>
+            <button type="button" className="assistant-icon-btn" aria-label="Close Clipora Assistant" onClick={closePanel}>
+              <IconClose size={18} />
+            </button>
+          </div>
+
+          <div className="assistant-messages" ref={listRef} role="log" aria-live="polite" aria-relevant="additions">
+            <p className="assistant-msg is-assistant"><MessageText text={WELCOME} /></p>
+            {messages.map((message, index) => (
+              <p key={index} className={`assistant-msg is-${message.role}`}>
+                <span className="visually-hidden">{message.role === "user" ? "You: " : "Assistant: "}</span>
+                <MessageText text={message.text} />
+              </p>
+            ))}
+            {busy && (
+              <p className="assistant-msg is-assistant assistant-typing">
+                <span aria-hidden="true"><i /><i /><i /></span>
+                <span className="visually-hidden">Clipora Assistant is typing…</span>
+              </p>
+            )}
+            {error && <p className="assistant-error" role="alert">{error}</p>}
+          </div>
+
+          <div className="assistant-human">
+            {chatwoot
+              ? <button type="button" className="assistant-text-btn" onClick={talkToHuman}>Talk to a human</button>
+              : <a href="/contact" className="assistant-text-btn" onClick={talkToHuman}>Talk to a human</a>}
+          </div>
+
+          <form className="assistant-form" onSubmit={send}>
+            <label htmlFor={panelId + "-input"} className="visually-hidden">Your question</label>
+            <textarea id={panelId + "-input"} ref={inputRef} rows={1} maxLength={MAX_LENGTH} value={draft}
+              placeholder="Ask about Clipora…" onChange={event => setDraft(event.target.value)} onKeyDown={handleKeyDown} />
+            <button type="submit" className="assistant-send" aria-label="Send" disabled={busy || !draft.trim()}>
+              <IconArrowUp size={16} />
+            </button>
+          </form>
+        </section>
+      )}
+
+      <button type="button" ref={bubbleRef} className="assistant-bubble" aria-expanded={open} aria-controls={open ? panelId : undefined}
+        aria-label={open ? "Close Clipora Assistant" : "Open Clipora Assistant"} onClick={togglePanel}>
+        {open ? <IconClose size={22} /> : <IconChat size={24} />}
+      </button>
+    </div>
+  );
+}

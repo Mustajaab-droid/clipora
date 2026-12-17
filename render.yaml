@@ -72,6 +72,12 @@ services:
       - key: PLANNER_TIMEOUT_MS
         value: "45000"
 
+      # ---- Clipora Assistant (help chat). Empty = use GEMINI_API_KEY / GEMINI_MODEL above ----
+      - key: ASSISTANT_GEMINI_API_KEY
+        sync: false
+      - key: ASSISTANT_GEMINI_MODEL
+        sync: false
+
       # ---- Scene images (Cloudflare first, then the optional fallbacks) ----
       - key: CLOUDFLARE_ACCOUNT_ID
         sync: false

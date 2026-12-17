@@ -59,7 +59,7 @@ export function ContactPage({ user }) {
       <div className="contact-grid">
         <section className="style-section-card contact-card">
           <h2>Chat with us</h2>
-          <p>The quickest way to reach us. Start a live chat from any page with the bubble in the bottom-right corner.</p>
+          <p>The quickest way to reach us. For quick answers, ask the Clipora Assistant with the bubble in the bottom-right corner; press “Talk to a human” there to reach the team.</p>
           {(chat || WHATSAPP_URL) && (
             <div className="contact-actions">
               {chat && <button type="button" className="btn-primary" onClick={() => chat.toggle("open")}>Chat with us</button>}

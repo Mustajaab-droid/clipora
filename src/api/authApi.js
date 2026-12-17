@@ -29,6 +29,11 @@ export function resetPasswordApi(token, password) {
   return apiFetch("/api/auth/reset-password", { method: "POST", json: { token, password }, auth: false, timeoutMs: 20000 });
 }
 
+// Clipora Assistant: { messages: [{ role: "user" | "assistant", text }], page } → { reply }
+export function assistantChatApi(messages, page) {
+  return apiFetch("/api/assistant/chat", { method: "POST", json: { messages, page }, auth: false, timeoutMs: 30000 });
+}
+
 export function contactApi(message) {
   return apiFetch("/api/contact", { method: "POST", json: message, auth: false, timeoutMs: 20000 });
 }

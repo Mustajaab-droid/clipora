@@ -11,6 +11,7 @@ import { clearSession, OFFLINE_MESSAGE, readSession, setUnauthorizedHandler, wri
 import { createDemoProject } from "./data/showcase";
 import { readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
 import { ChatWidget } from "./components/ChatWidget";
+import { AssistantWidget } from "./components/AssistantWidget";
 import { Footer } from "./components/Footer";
 import { Navbar } from "./components/Navbar";
 import { LoginPage } from "./pages/LoginPage";
@@ -482,6 +483,7 @@ export function App() {
       <Suspense fallback={<main id="main-content" className="page-loading" aria-busy="true" />}>{content}</Suspense>
       {!isEditor && !isAuthPage && <Footer />}
       <ChatWidget hidden={isEditor} user={user} />
+      <AssistantWidget hidden={isEditor} />
     </div>
   );
 }

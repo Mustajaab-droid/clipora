@@ -12,7 +12,8 @@ function loadChatwoot() {
   if (!readyPromise) {
     readyPromise = new Promise(resolve => {
       window.addEventListener("chatwoot:ready", () => resolve(window.$chatwoot), { once: true });
-      window.chatwootSettings = { position: "right", type: "standard" };
+      // Chatwoot's own bubble is hidden: the Clipora Assistant bubble opens it with "Talk to a human".
+      window.chatwootSettings = { position: "right", type: "standard", hideMessageBubble: true };
       const script = document.createElement("script");
       script.src = `${BASE_URL}/packs/js/sdk.js`;
       script.async = true;

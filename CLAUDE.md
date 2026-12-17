@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 68 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 75 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
 - Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
@@ -61,6 +61,11 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   After the email is accepted, a fire-and-forget POST (90 s timeout for Render cold starts, one retry after 10 s on timeout/network/429/5xx, warning only) goes to N8N_CONTACT_WEBHOOK_URL with
   header X-Clipora-Secret = N8N_WEBHOOK_SECRET. "Chat on WhatsApp" (wa.me, `components/WhatsAppLink.jsx`) on Contact + footer
   when VITE_WHATSAPP_NUMBER is set.
+- Clipora Assistant (help chat): `components/AssistantWidget.jsx` = the site's only chat bubble (hidden in the editor), panel
+  with typing indicator, conversation in sessionStorage; "Talk to a human" opens Chatwoot (its own bubble hidden with
+  hideMessageBubble) or links to /contact. `POST /api/assistant/chat` (`routes/assistant.js`, `services/assistant.js`):
+  last 10 messages (user ≤1000 chars) + page path → Gemini (ASSISTANT_GEMINI_API_KEY/MODEL, else GEMINI_*), no login,
+  nothing stored, 20 per 10 min per IP (RATE_LIMIT_ASSISTANT). Its system prompt lists Clipora's facts: keep it in step with the app.
 - n8n (self-hosted https://clipora-n8n.onrender.com, v1.123.5) workflows in `automation/` (import-only, not run by the app):
   contact alert → WAHA WhatsApp, WhatsApp assistant (WAHA webhook → Gemini via HTTP Request). Settings via n8n `$env`;
   see automation/README.md. Keep them light (no AI Agent/LangChain/Code nodes).
