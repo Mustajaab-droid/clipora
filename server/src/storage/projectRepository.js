@@ -105,6 +105,20 @@ export async function deleteProject(userId, id) {
   });
 }
 
+// Deletes every project of this user; returns their ids (to remove their media files).
+export async function deleteUserProjects(userId) {
+  if (!userId) return [];
+  if (isMongo()) {
+    const ids = (await ProjectModel.find({ userId }, { id: 1 }).lean()).map(p => p.id);
+    if (ids.length) await ProjectModel.deleteMany({ userId, id: { $in: ids } });
+    return ids;
+  }
+  return updateFile(list => {
+    const ids = list.filter(p => owned(p, userId)).map(p => p.id);
+    return { list: list.filter(p => !owned(p, userId)), result: ids };
+  });
+}
+
 // Projects saved before accounts existed have no owner. Gives them to `userId`; returns how many.
 export async function claimUnownedProjects(userId) {
   if (isMongo()) {

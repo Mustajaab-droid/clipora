@@ -23,8 +23,9 @@ function readCredentials(body) {
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const PASSWORD_RULE = "Use a password with at least 8 characters and no more than 72 UTF-8 bytes.";
-const badPassword = password => password.length < 8 || Buffer.byteLength(password) > 72;
+export const PASSWORD_RULE = "Use a password with at least 8 characters and no more than 72 UTF-8 bytes.";
+export const badPassword = password => password.length < 8 || Buffer.byteLength(password) > 72;
+export const BCRYPT_COST = BCRYPT_ROUNDS;
 const RESET_SENT = "If that email has an account, we sent a link to reset the password. Check your inbox.";
 
 const session = user => ({ token: signToken(user), user: publicUser(user) });
@@ -41,7 +42,7 @@ router.post("/signup", async (req, res, next) => {
     if (verification) verificationSettings();
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const { user, isFirst } = await createUser({
-      id: crypto.randomUUID(), name, email, passwordHash,
+      id: crypto.randomUUID(), name, email, passwordHash, passwordLogin: true,
       ...(verification ? { emailVerified: false, ...verification.challenge } : {}),
     });
     if (verification) {
@@ -124,7 +125,7 @@ router.post("/google", async (req, res, next) => {
       const name = (google.name.trim().replace(/\s+/g, " ") || google.email.split("@")[0]).slice(0, 60);
       try {
         const created = await createUser({
-          id: crypto.randomUUID(), name, email: google.email, passwordHash: await unusablePassword(), googleId: google.googleId, emailVerified: true,
+          id: crypto.randomUUID(), name, email: google.email, passwordHash: await unusablePassword(), passwordLogin: false, googleId: google.googleId, emailVerified: true,
           ...(google.picture ? { avatarUrl: google.picture } : {}),
         });
         user = created.user;

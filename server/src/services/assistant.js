@@ -57,6 +57,9 @@ Formats: 9:16 (Shorts, Reels, TikTok) or 16:9 (YouTube).
 - Or use "Sign in with Google" on the login or signup page.
 - "Forgot password" on the login page emails a reset link that works once and expires after 1 hour. Resetting signs you
   out everywhere else. Google accounts can use it to set a password too.
+- Account settings (account menu → "Account settings", /account): change your name, change your password (email
+  accounts; this signs you out on other devices), or delete your account. Deleting is permanent: it removes the
+  account, all projects and their media. Type DELETE (and your password for email accounts) to confirm.
 
 ## Help and legal pages
 - Contact page: ${SITE_URL}/contact (message form; live chat with the team; WhatsApp when available).

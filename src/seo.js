@@ -54,10 +54,11 @@ export const PUBLIC_PAGES = {
 };
 
 // Private pages and paths that search engines should not crawl (robots.txt) or index (noindex).
-export const PRIVATE_PREFIXES = ["/projects", "/create", "/editor/", "/forgot-password", "/reset-password", "/verify-email", "/api/"];
+export const PRIVATE_PREFIXES = ["/projects", "/account", "/create", "/editor/", "/forgot-password", "/reset-password", "/verify-email", "/api/"];
 
 const PRIVATE_TITLES = [
   ["/projects", "Your videos"],
+  ["/account", "Account settings"],
   ["/create", "New video"],
   ["/editor/", "Editor"],
   ["/forgot-password", "Forgot password"],

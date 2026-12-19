@@ -9,7 +9,7 @@ import {
 import { fetchMe } from "./api/authApi";
 import { clearSession, OFFLINE_MESSAGE, readSession, setUnauthorizedHandler, writeSession } from "./api/http";
 import { createDemoProject } from "./data/showcase";
-import { readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
+import { clearProjects, readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
 import { ChatWidget } from "./components/ChatWidget";
 import { AssistantWidget } from "./components/AssistantWidget";
 import { Footer } from "./components/Footer";
@@ -23,6 +23,7 @@ import { DEFAULT_SITE_URL, pageMeta } from "./seo";
 
 // Pages other than the home page load their code when first opened, so the home page loads faster.
 const named = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
+const AccountPage = named(() => import("./pages/AccountPage"), "AccountPage");
 const ContactPage = named(() => import("./pages/ContactPage"), "ContactPage");
 const CreateProjectPage = named(() => import("./pages/CreateProjectPage"), "CreateProjectPage");
 const EditorPage = named(() => import("./pages/EditorPage"), "EditorPage");
@@ -97,7 +98,7 @@ function skipToContent(event) {
   main.scrollIntoView();
 }
 
-const isProtected = path => path === "/projects" || path === "/create" || path.startsWith("/create/") || path.startsWith("/editor/");
+const isProtected = path => path === "/projects" || path === "/account" || path === "/create" || path.startsWith("/create/") || path.startsWith("/editor/");
 const time = project => new Date(project?.updatedAt || 0).getTime();
 
 export function App() {
@@ -110,6 +111,7 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [syncMode, setSyncMode] = useState("checking"); // "checking" | "mongodb" | "file" | "local"
   const [storageError, setStorageError] = useState("");
+  const [notice, setNotice] = useState(""); // a short success message, e.g. after deleting the account
   const [saveStates, setSaveStates] = useState({}); // projectId -> { state: "saving" | "saved" | "error", error }
   const saversRef = useRef({});
   const projectsRef = useRef(projects);
@@ -129,6 +131,7 @@ export function App() {
   useEffect(() => {
     const stop = listenToLocation(() => {
       setLocation(readLocation());
+      setNotice("");
       window.scrollTo({ top: 0, behavior: "instant" });
     });
     document.addEventListener("click", handleLinkClick);
@@ -366,7 +369,7 @@ export function App() {
     setSession(next);
   }
 
-  function handleLogout() {
+  function handleLogout(message = "") {
     Object.values(saversRef.current).forEach(saver => clearTimeout(saver.timer));
     saversRef.current = {};
     clearSession();
@@ -376,6 +379,19 @@ export function App() {
     setSession(null);
     setSaveStates({});
     navigate("/");
+    setNotice(message);
+  }
+
+  // Account settings: a new name keeps the token; a password change returns a fresh token.
+  function handleUserChange(fresh) {
+    const next = { token: session.token, user: fresh };
+    writeSession(next);
+    setSession(next);
+  }
+
+  function handleAccountDeleted() {
+    clearProjects(userId);
+    handleLogout("Your account was deleted.");
   }
 
   const editorId = path.match(/^\/editor\/([^/]+)$/)?.[1];
@@ -407,6 +423,9 @@ export function App() {
   } else if (isAuthPage) {
     const Page = path === "/signup" ? SignupPage : LoginPage;
     content = <Page next={params.get("next") || ""} onAuthenticated={handleAuthenticated} />;
+  } else if (path === "/account") {
+    content = <AccountPage key={userId} user={user} onUserChange={handleUserChange} onSessionChange={handleAuthenticated}
+      onDeleted={handleAccountDeleted} />;
   } else if (path === "/projects") {
     content = (
       <ProjectsPage
@@ -468,7 +487,7 @@ export function App() {
           route={path}
           theme={theme}
           user={user}
-          onLogout={handleLogout}
+          onLogout={() => handleLogout()}
           onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
         />
       )}
@@ -477,6 +496,14 @@ export function App() {
           <div className="storage-alert" role="alert">
             <span>{storageError}</span>
             <button type="button" aria-label="Dismiss" onClick={() => setStorageError("")}>×</button>
+          </div>
+        </div>
+      )}
+      {notice && !isEditor && (
+        <div className="container">
+          <div className="notice-banner" role="status">
+            <span>{notice}</span>
+            <button type="button" aria-label="Dismiss" onClick={() => setNotice("")}>×</button>
           </div>
         </div>
       )}

@@ -7,7 +7,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
 ## Run / check
 - `npm install && npm install --prefix server`
 - API: `cd server && npm run dev` (port 5000). Frontend: `npm run dev` (5173, proxies /api, /assets, /rendered)
-- `npm run lint`, `npm test` (server node:test, 77 tests; Cloudinary is mocked in `test/cloudinary.test.js`), `npm run build`
+- `npm run lint`, `npm test` (server node:test, 84 tests; Cloudinary is mocked in `test/cloudinary.test.js` and `test/account.test.js`), `npm run build`
 - Local testing: leave `MONGODB_URI` empty in `server/.env` to use the JSON file store (no MongoDB needed).
 - Deploy: `docker compose up --build` (app + mongo, Whisper on). CI: `.github/workflows/ci.yml`
 - Hosted: backend on Render (`render.yaml`: free Docker web service, health `/api/health`, secrets `sync: false`,
@@ -46,6 +46,13 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   and `/api/render` are scoped to `req.user.id`; other users' projects answer 404. First account claims ownerless projects.
   Forgot password: Brevo email with a 1-hour one-time link (hash stored); reset raises the user's `tokenVersion`,
   and JWTs carry `ver`, so older sessions stop working.
+  Account settings `/account` (`pages/AccountPage.jsx`, menu item above Log out; `routes/account.js`, auth rate limit):
+  PATCH /api/account (name), POST /api/account/password (current + new; raises tokenVersion and returns a fresh token,
+  so other sessions end), DELETE /api/account ({confirm:"DELETE", password} — password only for accounts with one):
+  deletes the user's projects, their local + Cloudinary `clipora/<id>/` media and the user; the app signs out with a
+  "Your account was deleted" notice. Wrong passwords answer 400 (401 would log the browser out). `passwordLogin`
+  marks accounts with a known password (false for Google-created ones; missing on old accounts = `!googleId`);
+  publicUser returns it as `hasPassword`.
   Google sign-in: `GoogleButton.jsx` (GIS popup) → `POST /api/auth/google` (`services/googleAuth.js`, google-auth-library,
   audience = GOOGLE_CLIENT_ID / VITE_GOOGLE_CLIENT_ID, public ID built in as default). Same email → linked + verified
   (an unverified account's password is replaced); new users get an unusable random password ("Forgot password" sets one).

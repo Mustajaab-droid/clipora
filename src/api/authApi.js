@@ -38,6 +38,20 @@ export function contactApi(message) {
   return apiFetch("/api/contact", { method: "POST", json: message, auth: false, timeoutMs: 20000 });
 }
 
+// Account settings (logged in). Wrong-password answers are 400, so they never log the user out.
+export function updateAccountApi(name) {
+  return apiFetch("/api/account", { method: "PATCH", json: { name }, timeoutMs: 20000 });
+}
+
+// → { token, user }: a fresh token for this session; other sessions are signed out.
+export function changePasswordApi(currentPassword, newPassword) {
+  return apiFetch("/api/account/password", { method: "POST", json: { currentPassword, newPassword }, timeoutMs: 20000 });
+}
+
+export function deleteAccountApi(password) {
+  return apiFetch("/api/account", { method: "DELETE", json: { confirm: "DELETE", ...(password ? { password } : {}) }, timeoutMs: 90000 });
+}
+
 export function googleLoginApi(credential) {
   return apiFetch("/api/auth/google", { method: "POST", json: { credential }, auth: false, timeoutMs: 20000 });
 }

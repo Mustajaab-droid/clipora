@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
-import { CliporaLogo, IconClose, IconFolder, IconGoogle, IconHelp, IconLogout, IconMenu, IconMoon, IconSun, IconVideo } from "./Icons";
+import { CliporaLogo, IconClose, IconFolder, IconGoogle, IconHelp, IconLogout, IconMenu, IconMoon, IconSettings, IconSun, IconVideo } from "./Icons";
 
 // Menu items that are visible right now (the Dark mode row only shows on phones).
 const menuItems = menu => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].filter(item => item.getClientRects().length > 0);
@@ -91,6 +91,9 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
             </a>
             <a role="menuitem" tabIndex={-1} href="/contact" onClick={() => close({ refocus: false })}>
               <span className="menu-icon" aria-hidden="true"><IconHelp /></span><span>Help &amp; contact</span>
+            </a>
+            <a role="menuitem" tabIndex={-1} href="/account" onClick={() => close({ refocus: false })}>
+              <span className="menu-icon" aria-hidden="true"><IconSettings /></span><span>Account settings</span>
             </a>
             <div role="separator" className="menu-divider menu-theme-part" />
             {/* Phones only: there the navbar's own theme button is hidden for logged-in users.

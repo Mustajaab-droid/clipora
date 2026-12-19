@@ -96,7 +96,8 @@ Never commit or share `server/.env`.
 
 `/projects`, `/create` and `/editor/:id` need a login (`/login`, `/signup`). The landing page and `/styles` stay public.
 
-- API: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`. Passwords are hashed with bcrypt; the browser sends `Authorization: Bearer <token>`.
+- API: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`; account settings: `PATCH /api/account` (name),
+  `POST /api/account/password`, `DELETE /api/account` (deletes the account, its projects and their media). Passwords are hashed with bcrypt; the browser sends `Authorization: Bearer <token>`.
 - Every project belongs to one user. `/api/projects`, `/api/ai` (except the public `GET /api/ai/voices` and `POST /api/ai/voice-preview`) and `/api/render` only see the logged-in user's projects. Another user's project answers 404.
 - Projects saved before accounts existed are assigned to the first account created on the server.
 - Media files under `/assets` and `/rendered` (or Cloudinary URLs) are served by unguessable project IDs, so `<img>` and `<video>` tags work without a token. Projects only accept `/assets/` paths and this app's own `https://res.cloudinary.com/<cloud name>/` URLs.

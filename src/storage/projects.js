@@ -29,6 +29,15 @@ export function readProjects(userId) {
   }
 }
 
+// The browser copy of a deleted account's projects.
+export function clearProjects(userId) {
+  try {
+    if (userId) localStorage.removeItem(projectsKey(userId));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // Throws when storage is full, so the caller can warn the user.
 export function writeProjects(userId, projects) {
   if (userId) localStorage.setItem(projectsKey(userId), JSON.stringify(projects));

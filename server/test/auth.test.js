@@ -53,7 +53,7 @@ test("signup validates input and returns a token without the password hash", asy
   assert.equal((await call("POST", "/api/auth/signup", { body: { name: "A", email: "a@example.com", password: "short" } })).status, 400);
   alice = await signup("Alice", "Alice@Example.com");
   assert.ok(alice.token);
-  assert.deepEqual(Object.keys(alice.user).sort(), ["email", "google", "id", "name"]);
+  assert.deepEqual(Object.keys(alice.user).sort(), ["email", "google", "hasPassword", "id", "name"]);
   assert.equal(alice.user.google, false);
   assert.equal(alice.user.email, "alice@example.com");
   const duplicate = await call("POST", "/api/auth/signup", { body: { name: "Other", email: "alice@example.com", password: "another-pass" } });
@@ -311,7 +311,7 @@ test("Google sign-in creates or links accounts, checks the audience and verified
     const session = await created.json();
     assert.equal(session.user.email, "new.person@gmail.com");
     assert.equal(session.user.name, "New Person");
-    assert.deepEqual(Object.keys(session.user).sort(), ["avatarUrl", "email", "google", "id", "name"]);
+    assert.deepEqual(Object.keys(session.user).sort(), ["avatarUrl", "email", "google", "hasPassword", "id", "name"]);
     assert.equal(session.user.google, true);
     assert.equal(session.user.avatarUrl, "https://lh3.googleusercontent.com/a/new-person=s96-c");
     const me = await gcall("GET", "/api/auth/me", { token: session.token });

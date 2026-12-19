@@ -15,9 +15,19 @@ const conflict = () => Object.assign(new Error("An account with this email alrea
 
 // Public shape returned to the browser. Never includes the password hash.
 // `google` marks accounts that sign in with Google; `avatarUrl` is their Google profile picture, when known.
+// `hasPassword` is false for Google-only accounts (no password they know).
 export function publicUser(user) {
   if (!user) return null;
-  return { id: user.id, name: user.name, email: user.email, google: Boolean(user.googleId), ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}) };
+  return {
+    id: user.id, name: user.name, email: user.email, google: Boolean(user.googleId), hasPassword: hasPassword(user),
+    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+  };
+}
+
+// Accounts made before `passwordLogin` existed: email accounts have a password, Google accounts are
+// treated as Google-only ("Forgot password" sets a password and turns this on).
+export function hasPassword(user) {
+  return typeof user?.passwordLogin === "boolean" ? user.passwordLogin : !user?.googleId;
 }
 
 export async function findUserByEmail(email) {
@@ -65,13 +75,13 @@ export async function setPasswordReset(id, challenge) {
 export async function consumePasswordReset(hash, passwordHash, now = Date.now()) {
   if (isMongo()) return Boolean(await UserModel.findOneAndUpdate(
     { resetHash: hash, resetExpiresAt: { $gt: now } },
-    { $set: { passwordHash }, $unset: { resetHash: "", resetExpiresAt: "" }, $inc: { tokenVersion: 1 } },
+    { $set: { passwordHash, passwordLogin: true }, $unset: { resetHash: "", resetExpiresAt: "" }, $inc: { tokenVersion: 1 } },
   ));
   return userStore.update(list => {
     const match = list.find(user => user.resetHash === hash && user.resetExpiresAt > now);
     if (!match) return { list, result: false };
     const { resetHash: _resetHash, resetExpiresAt: _resetExpiresAt, ...rest } = match;
-    const saved = { ...rest, passwordHash, tokenVersion: (match.tokenVersion || 0) + 1, updatedAt: new Date().toISOString() };
+    const saved = { ...rest, passwordHash, passwordLogin: true, tokenVersion: (match.tokenVersion || 0) + 1, updatedAt: new Date().toISOString() };
     return { list: list.map(user => user.id === match.id ? saved : user), result: true };
   });
 }
@@ -81,7 +91,7 @@ export async function consumePasswordReset(hash, passwordHash, now = Date.now())
 // password chosen by someone else for this email stops working. `avatarUrl`, when given, saves the
 // Google profile picture address.
 export async function linkGoogleAccount(id, googleId, passwordHash, avatarUrl) {
-  const set = { googleId, emailVerified: true, ...(passwordHash ? { passwordHash } : {}), ...(avatarUrl ? { avatarUrl } : {}) };
+  const set = { googleId, emailVerified: true, ...(passwordHash ? { passwordHash, passwordLogin: false } : {}), ...(avatarUrl ? { avatarUrl } : {}) };
   if (isMongo()) {
     return strip(await UserModel.findOneAndUpdate({ id }, { $set: set, $unset: { verificationHash: "", verificationExpiresAt: "" } },
       { returnDocument: "after" }).lean());
@@ -92,6 +102,35 @@ export async function linkGoogleAccount(id, googleId, passwordHash, avatarUrl) {
     const { verificationHash: _verificationHash, verificationExpiresAt: _verificationExpiresAt, ...rest } = match;
     const saved = { ...rest, ...set, updatedAt: new Date().toISOString() };
     return { list: list.map(user => user.id === id ? saved : user), result: saved };
+  });
+}
+
+async function updateUser(id, set, inc = {}) {
+  if (isMongo()) {
+    return strip(await UserModel.findOneAndUpdate({ id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) },
+      { returnDocument: "after" }).lean());
+  }
+  return userStore.update(list => {
+    const match = list.find(user => user.id === id);
+    if (!match) return { list, result: null };
+    const saved = { ...match, ...set, updatedAt: new Date().toISOString() };
+    for (const [key, step] of Object.entries(inc)) saved[key] = (match[key] || 0) + step;
+    return { list: list.map(user => user.id === id ? saved : user), result: saved };
+  });
+}
+
+export const updateUserName = (id, name) => updateUser(id, { name });
+
+// Saves a new password and raises tokenVersion, so every older login token stops working.
+// Returns the updated user (the caller signs a fresh token for the current session).
+export const changeUserPassword = (id, passwordHash) => updateUser(id, { passwordHash, passwordLogin: true }, { tokenVersion: 1 });
+
+// Returns true when the account was deleted.
+export async function deleteUser(id) {
+  if (isMongo()) return (await UserModel.deleteOne({ id })).deletedCount > 0;
+  return userStore.update(list => {
+    const next = list.filter(user => user.id !== id);
+    return { list: next, result: next.length !== list.length };
   });
 }
 

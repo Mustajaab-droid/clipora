@@ -1,7 +1,7 @@
 import React from "react";
 
 // Served at the real addresses /privacy and /terms (no "#"), so Google's consent screen can link to them.
-const UPDATED = "17 December 2026";
+const UPDATED = "19 December 2026";
 
 function LegalPage({ title, intro, children }) {
   return (
@@ -101,9 +101,11 @@ export function PrivacyPage() {
 
       <h2>Deleting your account or data</h2>
       <p>
-        You can delete any project yourself from the Projects page. To delete your whole account and everything in
-        it, or to get a copy of your data, write to us through the <ContactLink />. Send it from the email address
-        of your account, and we will delete it within 30 days.
+        You can delete any project yourself from the Projects page. To delete your whole account, open Account
+        settings (in the account menu) and choose “Delete account”: this immediately and permanently deletes the
+        account, all of its projects and their stored images, voiceovers, recordings and videos. To get a copy of your
+        data, or if you can’t sign in, write to us through the <ContactLink /> from the email address of your
+        account, and we will help within 30 days.
       </p>
 
       <h2>Security</h2>

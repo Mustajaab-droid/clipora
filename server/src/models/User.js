@@ -14,8 +14,11 @@ const UserSchema = new mongoose.Schema(
     verificationExpiresAt: Number,
     resetHash: String,
     resetExpiresAt: Number,
-    // Raised when the password is reset; login tokens carrying an older number stop working.
+    // Raised when the password is reset or changed; login tokens carrying an older number stop working.
     tokenVersion: Number,
+    // true when the user chose a password (signup, reset, change); false for Google-only accounts
+    // whose password is random and unknown. Missing on older accounts: see hasPassword().
+    passwordLogin: Boolean,
   },
   { timestamps: true }
 );
