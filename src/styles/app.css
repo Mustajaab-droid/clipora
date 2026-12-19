@@ -4549,22 +4549,19 @@ main:focus {
 }
 
 /* Danger zone */
+/* Delete account: a soft red border; the button carries the red accent. */
 .account-danger {
-  border-color: rgba(220, 38, 38, 0.45);
+  border-color: rgba(220, 38, 38, 0.22);
 }
 
 :root[data-theme="dark"] .account-danger {
-  border-color: rgba(248, 113, 113, 0.45);
+  border-color: rgba(248, 113, 113, 0.24);
 }
 
-.account-danger .account-section-icon {
-  background: rgba(220, 38, 38, 0.1);
-  color: #dc2626;
-}
-
-:root[data-theme="dark"] .account-danger .account-section-icon {
-  background: rgba(248, 113, 113, 0.14);
-  color: #f87171;
+.account-danger h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
 }
 
 .account-danger-row {

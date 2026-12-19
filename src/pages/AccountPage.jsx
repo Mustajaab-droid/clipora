@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { changePasswordApi, deleteAccountApi, updateAccountApi } from "../api/authApi";
 import { Avatar } from "../components/Avatar";
-import { IconAlert, IconCheck, IconEye, IconGoogle, IconLock, IconMail, IconTrash, IconUser } from "../components/Icons";
+import { IconCheck, IconEye, IconGoogle, IconLock, IconMail, IconTrash, IconUser } from "../components/Icons";
 
 // Account settings (/account, logged in): profile name, password change and account deletion.
 export function AccountPage({ user, onUserChange, onSessionChange, onDeleted }) {
@@ -204,12 +204,11 @@ function DangerZone({ user, onDeleted }) {
   const [open, setOpen] = useState(false);
   const openerRef = useRef(null);
   return (
-    <section className="account-card account-danger" aria-labelledby="account-danger-title">
-      <SectionHead id="account-danger-title" icon={<IconAlert size={18} />} title="Danger zone" />
+    <section className="account-card account-danger" aria-labelledby="account-delete-title">
       <div className="account-danger-row">
         <div>
-          <strong>Delete account</strong>
-          <p>Permanently delete your account, all your projects and their media. This can’t be undone.</p>
+          <h2 id="account-delete-title">Delete account</h2>
+          <p>Permanently delete your account, projects and media.</p>
         </div>
         <button ref={openerRef} type="button" className="btn-danger" onClick={() => setOpen(true)}>
           <IconTrash size={15} />Delete account
