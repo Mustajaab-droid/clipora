@@ -56,7 +56,8 @@ function MessageText({ text }) {
   });
 }
 
-export function AssistantWidget({ hidden }) {
+// hidden: no bubble or panel on this page. closed: also close an open panel, so it stays closed afterwards.
+export function AssistantWidget({ hidden, closed }) {
   const [state, setState] = useState(loadState);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,6 +92,10 @@ export function AssistantWidget({ hidden }) {
   }, [open, hidden]);
 
   const setOpen = value => setState(current => ({ ...current, open: value }));
+
+  useEffect(() => {
+    if (closed) setState(current => ({ ...current, open: false }));
+  }, [closed]);
 
   useEffect(() => {
     function handleOpen() {

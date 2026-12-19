@@ -1,17 +1,22 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
-import { CliporaLogo, IconClose, IconFolder, IconGoogle, IconHelp, IconLogout, IconMenu, IconMoon, IconSettings, IconSun, IconVideo } from "./Icons";
+import { CliporaLogo, IconCheck, IconClose, IconFolder, IconGoogle, IconHelp, IconLogout, IconMenu, IconMonitor, IconMoon, IconSettings, IconSun, IconVideo } from "./Icons";
 
-// Menu items that are visible right now (the Dark mode row only shows on phones).
-const menuItems = menu => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].filter(item => item.getClientRects().length > 0);
+const THEMES = [
+  { value: "light", label: "Light", Icon: IconSun },
+  { value: "dark", label: "Dark", Icon: IconMoon },
+  { value: "system", label: "System", Icon: IconMonitor },
+];
+
+const menuItems = menu => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])];
 function focusMenuItem(menu, index) {
   const list = menuItems(menu);
   if (list.length) list[(index + list.length) % list.length].focus();
 }
 
-// Account menu (WAI-ARIA menu button): opens with click, Enter, Space or Arrow keys; Arrow Up/Down, Home and
-// End move between items; Escape, Tab, an outside click or choosing an item closes it.
-function UserMenu({ user, onLogout, theme, onToggleTheme }) {
+// Shared by the account and theme menus (WAI-ARIA menu button): opens with click, Enter, Space or Arrow keys;
+// Arrow Up/Down, Home and End move between items; Escape, Tab or an outside click closes it.
+function useMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const buttonRef = useRef(null);
@@ -62,12 +67,50 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
     return undefined;
   }
 
+  return {
+    open,
+    close,
+    ref,
+    buttonProps: {
+      type: "button", ref: buttonRef, "aria-haspopup": "menu", "aria-expanded": open, "aria-controls": open ? menuId : undefined,
+      onClick: () => (open ? close() : openMenu()), onKeyDown: handleButtonKeyDown,
+    },
+    menuProps: { id: menuId, role: "menu", ref: menuRef, onKeyDown: handleMenuKeyDown },
+  };
+}
+
+// Light / Dark / System. The button shows the icon of the current choice.
+function ThemeMenu({ choice, onChange }) {
+  const { open, close, ref, buttonProps, menuProps } = useMenu();
+  const current = THEMES.find(item => item.value === choice);
+  return (
+    <div className="theme-menu" ref={ref}>
+      <button {...buttonProps} className="icon-pill-btn" aria-label={`Theme: ${current.label}`} title={`Theme: ${current.label}`}>
+        <current.Icon />
+      </button>
+      {open && (
+        <div className="user-dropdown theme-dropdown">
+          <div {...menuProps} aria-label="Theme">
+            {THEMES.map(({ value, label, Icon }) => (
+              <button key={value} role="menuitemradio" type="button" tabIndex={-1} aria-checked={value === choice}
+                onClick={() => { onChange(value); close(); }}>
+                <span className="menu-icon" aria-hidden="true"><Icon /></span><span>{label}</span>
+                {value === choice && <IconCheck size={16} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserMenu({ user, onLogout, themeChoice, onThemeChange }) {
+  const { open, close, ref, buttonProps, menuProps } = useMenu();
   const name = user.name || user.email;
   return (
     <div className="user-menu" ref={ref}>
-      <button type="button" ref={buttonRef} className="user-chip" aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} aria-label={`Account menu for ${name}`}
-        onClick={() => (open ? close() : openMenu())} onKeyDown={handleButtonKeyDown}>
+      <button {...buttonProps} className="user-chip" aria-label={`Account menu for ${name}`}>
         <Avatar user={user} size={36} />
       </button>
       {open && (
@@ -82,7 +125,7 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
               )}
             </div>
           </div>
-          <div id={menuId} role="menu" aria-label="Account" ref={menuRef} onKeyDown={handleMenuKeyDown}>
+          <div {...menuProps} aria-label="Account">
             <a role="menuitem" tabIndex={-1} href="/projects" onClick={() => close({ refocus: false })}>
               <span className="menu-icon" aria-hidden="true"><IconFolder /></span><span>My projects</span>
             </a>
@@ -95,18 +138,22 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
             <a role="menuitem" tabIndex={-1} href="/account" onClick={() => close({ refocus: false })}>
               <span className="menu-icon" aria-hidden="true"><IconSettings /></span><span>Account settings</span>
             </a>
-            <div role="separator" className="menu-divider menu-theme-part" />
-            {/* Phones only: there the navbar's own theme button is hidden for logged-in users.
-                The menu stays open, so the switch shows the change. */}
-            <button role="menuitemcheckbox" type="button" tabIndex={-1} aria-checked={theme === "dark"}
-              className="menu-theme-row menu-theme-part" onClick={onToggleTheme}>
-              <span className="menu-icon" aria-hidden="true"><IconMoon /></span>
-              <span>Dark mode</span>
-              <span className="menu-switch" aria-hidden="true"><span /></span>
-            </button>
+            {/* On phones this row replaces the navbar's theme button. The menu stays open, so the change is visible. */}
+            <div role="group" aria-label="Theme" className="menu-theme-row">
+              <span className="menu-icon" aria-hidden="true"><IconSun /></span>
+              <span aria-hidden="true">Theme</span>
+              <div className="menu-theme-options" role="presentation">
+                {THEMES.map(({ value, label, Icon }) => (
+                  <button key={value} role="menuitemradio" type="button" tabIndex={-1} aria-checked={value === themeChoice}
+                    aria-label={label} title={label} onClick={() => onThemeChange(value)}>
+                    <Icon />
+                  </button>
+                ))}
+              </div>
+            </div>
             <div role="separator" className="menu-divider" />
             <button role="menuitem" type="button" tabIndex={-1} className="menu-logout"
-              onClick={() => { setOpen(false); onLogout(); }}>
+              onClick={() => { close({ refocus: false }); onLogout(); }}>
               <span className="menu-icon" aria-hidden="true"><IconLogout size={16} /></span><span>Log out</span>
             </button>
           </div>
@@ -116,7 +163,7 @@ function UserMenu({ user, onLogout, theme, onToggleTheme }) {
   );
 }
 
-export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
+export function Navbar({ route, themeChoice, onThemeChange, user, onLogout }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -161,21 +208,13 @@ export function Navbar({ route, theme, onToggleTheme, user, onLogout }) {
         </nav>
 
         <div className={`nav-actions ${user ? "has-user" : ""}`}>
-          {/* Logged in: Create video, theme toggle, account menu. Logged out: theme toggle, Log in, Sign up. */}
+          {/* Logged in: Create video, theme menu, account menu. Logged out: theme menu, Log in, Sign up. */}
           {user && <a href="/create" className="btn-primary btn-sm nav-cta">Create video</a>}
 
-          <button
-            type="button"
-            className="icon-pill-btn nav-theme-btn"
-            onClick={onToggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            title={theme === "dark" ? "Light mode" : "Dark mode"}
-          >
-            {theme === "dark" ? <IconSun /> : <IconMoon />}
-          </button>
+          <ThemeMenu choice={themeChoice} onChange={onThemeChange} />
 
           {user ? (
-            <UserMenu user={user} onLogout={onLogout} theme={theme} onToggleTheme={onToggleTheme} />
+            <UserMenu user={user} onLogout={onLogout} themeChoice={themeChoice} onThemeChange={onThemeChange} />
           ) : (
             <>
               <a href="/login" className="btn-secondary btn-sm nav-cta">Log in</a>

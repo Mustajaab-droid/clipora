@@ -2873,7 +2873,7 @@ select {
 }
 
 /* The label text nudges right on hover / focus. */
-.user-dropdown [role^="menuitem"] > span:not(.menu-icon):not(.menu-switch) {
+.user-dropdown [role^="menuitem"] > span:not(.menu-icon) {
   transition: transform 0.15s ease;
 }
 
@@ -2889,8 +2889,8 @@ select {
   color: #ffffff;
 }
 
-.user-dropdown [role^="menuitem"]:hover > span:not(.menu-icon):not(.menu-switch),
-.user-dropdown [role^="menuitem"]:focus-visible > span:not(.menu-icon):not(.menu-switch) {
+.user-dropdown [role^="menuitem"]:hover > span:not(.menu-icon),
+.user-dropdown [role^="menuitem"]:focus-visible > span:not(.menu-icon) {
   transform: translateX(3px);
 }
 
@@ -2954,56 +2954,85 @@ select {
   background: var(--line);
 }
 
-.menu-theme-row > .menu-switch {
-  margin-left: auto;
-}
-
-.menu-switch {
+/* Theme menu in the navbar: the same card as the account menu, small and without a header. */
+.theme-menu {
   position: relative;
-  width: 32px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--line-strong);
-  transition: background-color 0.18s var(--ease);
 }
 
-.menu-switch > span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.18s var(--ease);
+.theme-dropdown {
+  --menu-band-edge: transparent;
+  width: 184px;
+  padding: 6px;
 }
 
-.menu-theme-row[aria-checked="true"] .menu-switch {
+[data-theme="dark"] .theme-dropdown {
+  --menu-band-edge: transparent;
+}
+
+.theme-dropdown [role="menuitemradio"] > svg {
+  margin-left: auto;
+  margin-right: 4px;
+  color: var(--primary);
+}
+
+/* Theme row in the account menu: three icon buttons in one control. */
+.menu-theme-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.menu-theme-options {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.user-dropdown .menu-theme-options [role="menuitemradio"] {
+  justify-content: center;
+  width: 36px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--ink-soft);
+}
+
+.user-dropdown .menu-theme-options [role="menuitemradio"]:hover {
+  color: var(--ink);
+}
+
+.user-dropdown .menu-theme-options [role="menuitemradio"][aria-checked="true"] {
   background: var(--primary-solid);
+  color: #ffffff;
 }
 
-.menu-theme-row[aria-checked="true"] .menu-switch > span {
-  transform: translateX(14px);
+.user-dropdown .menu-theme-options [role="menuitemradio"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--surface-elevated), 0 0 0 4px var(--primary);
 }
 
-/* The Dark mode row is only for phones (see the 740px rule below). */
-.menu-theme-part {
-  display: none !important;
+.menu-theme-options svg {
+  width: 16px;
+  height: 16px;
 }
 
+@media (max-width: 960px) {
+  .user-dropdown .menu-theme-options [role="menuitemradio"] {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Phones: logged-in users change the theme in the account menu. */
 @media (max-width: 740px) {
-  .nav-actions.has-user .nav-theme-btn {
+  .nav-actions.has-user .theme-menu {
     display: none;
-  }
-
-  .menu-theme-part {
-    display: flex !important;
-  }
-
-  div.menu-theme-part {
-    display: block !important;
   }
 }
 
@@ -3013,16 +3042,14 @@ select {
   }
 
   .user-chip .avatar,
-  .menu-switch,
-  .menu-switch > span,
   .menu-icon,
   .user-dropdown [role^="menuitem"],
   .user-dropdown [role^="menuitem"] > span {
     transition: none;
   }
 
-  .user-dropdown [role^="menuitem"]:hover > span:not(.menu-icon):not(.menu-switch),
-  .user-dropdown [role^="menuitem"]:focus-visible > span:not(.menu-icon):not(.menu-switch) {
+  .user-dropdown [role^="menuitem"]:hover > span:not(.menu-icon),
+  .user-dropdown [role^="menuitem"]:focus-visible > span:not(.menu-icon) {
     transform: none;
   }
 }
@@ -3710,7 +3737,7 @@ select {
   display: none !important;
 }
 
-/* Clipora Assistant: the one chat bubble (bottom right). Hidden in the editor. */
+/* Clipora Assistant: the one chat bubble (bottom right). Hidden in the editor and on the auth pages. */
 .assistant {
   position: fixed;
   right: 20px;

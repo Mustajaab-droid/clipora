@@ -39,7 +39,7 @@ export function ChatWidget({ hidden, user }) {
     if (TOKEN) loadChatwoot();
   }, []);
 
-  // Hidden in the editor (CSS in app.css), so it never covers the editor's buttons.
+  // Hidden in the editor and on the auth pages (CSS in app.css); an open chat is closed there.
   useEffect(() => {
     document.documentElement.classList.toggle("chat-hidden", hidden);
     if (hidden && TOKEN) loadChatwoot().then(chat => chat?.toggle("close"));

@@ -136,7 +136,8 @@ The first scene starts at zero and later scenes start at the matched spoken beat
 - `src/styles/editor.css` — Editor layout (scenes, preview, scene details).
 - `src/api/` — Clients for `/api/projects`, `/api/ai` and `/api/render`.
 - `src/data/` — Scene schema, camera motions and moments, video styles, voices and showcase content.
-- `src/storage/projects.js` — Browser `localStorage` copy of each user's projects and the theme.
+- `src/storage/projects.js` — Browser `localStorage` copy of each user's projects.
+- `src/theme.js` — Light / Dark / System theme choice.
 - `server/src/index.js` — Express app: CORS, rate limits, static media and the built frontend.
 - `server/src/routes/` — Auth, projects CRUD, AI planning and media generation, background render jobs.
 - `server/src/middleware/auth.js` — `requireAuth` (JWT) and token signing.

@@ -9,7 +9,7 @@ import {
 import { fetchMe } from "./api/authApi";
 import { clearSession, OFFLINE_MESSAGE, readSession, setUnauthorizedHandler, writeSession } from "./api/http";
 import { createDemoProject } from "./data/showcase";
-import { clearProjects, readProjects, readTheme, writeProjects, writeTheme } from "./storage/projects";
+import { clearProjects, readProjects, writeProjects } from "./storage/projects";
 import { ChatWidget } from "./components/ChatWidget";
 import { AssistantWidget } from "./components/AssistantWidget";
 import { Footer } from "./components/Footer";
@@ -20,6 +20,7 @@ import { VerifyEmailPage } from "./components/AuthForm";
 import { LandingPage } from "./pages/LandingPage";
 import { handleLinkClick, listenToLocation, navigate, readLocation, upgradeHashUrl } from "./router";
 import { DEFAULT_SITE_URL, pageMeta } from "./seo";
+import { setThemeChoice, useTheme } from "./theme";
 
 // Pages other than the home page load their code when first opened, so the home page loads faster.
 const named = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
@@ -99,11 +100,13 @@ function skipToContent(event) {
 }
 
 const isProtected = path => path === "/projects" || path === "/account" || path === "/create" || path.startsWith("/create/") || path.startsWith("/editor/");
+// Login, sign-up, password and email verification pages: no chat bubble there.
+const CHAT_FREE_PATHS = ["/login", "/signup", "/forgot-password", "/reset-password", "/verify-email"];
 const time = project => new Date(project?.updatedAt || 0).getTime();
 
 export function App() {
   const [{ path, params }, setLocation] = useState(readLocation);
-  const [theme, setTheme] = useState(readTheme);
+  const { choice: themeChoice, theme } = useTheme();
   const [session, setSession] = useState(readSession);
   const user = session?.user || null;
   const userId = user?.id || "";
@@ -116,12 +119,6 @@ export function App() {
   const saversRef = useRef({});
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#131416" : "#faf9f6");
-    writeTheme(theme);
-  }, [theme]);
 
   useEffect(() => {
     applyPageMeta(path);
@@ -400,6 +397,7 @@ export function App() {
   const recutProject = recutId && projects.find(item => item.id === recutId);
   const isEditor = Boolean(editorId);
   const isAuthPage = path === "/login" || path === "/signup";
+  const isChatFree = CHAT_FREE_PATHS.includes(path);
 
   let content;
   if (isProtected(path) && !user) {
@@ -455,7 +453,7 @@ export function App() {
         key={activeProject.id}
         project={activeProject}
         theme={theme}
-        onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
+        onToggleTheme={() => setThemeChoice(theme === "dark" ? "light" : "dark")}
         saveState={saveStates[activeProject.id]?.state || "saved"}
         saveError={saveStates[activeProject.id]?.error || ""}
         onRetrySave={() => retrySave(activeProject.id)}
@@ -485,10 +483,10 @@ export function App() {
       {!isEditor && (
         <Navbar
           route={path}
-          theme={theme}
+          themeChoice={themeChoice}
+          onThemeChange={setThemeChoice}
           user={user}
           onLogout={() => handleLogout()}
-          onToggleTheme={() => setTheme(t => (t === "dark" ? "light" : "dark"))}
         />
       )}
       {storageError && !isEditor && (
@@ -509,8 +507,8 @@ export function App() {
       )}
       <Suspense fallback={<main id="main-content" className="page-loading" aria-busy="true" />}>{content}</Suspense>
       {!isEditor && !isAuthPage && <Footer />}
-      <ChatWidget hidden={isEditor} user={user} />
-      <AssistantWidget hidden={isEditor} />
+      <ChatWidget hidden={isEditor || isChatFree} user={user} />
+      <AssistantWidget hidden={isEditor || isChatFree} closed={isChatFree} />
     </div>
   );
 }

@@ -58,7 +58,9 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   (an unverified account's password is replaced); new users get an unusable random password ("Forgot password" sets one).
   Google `picture` (https googleusercontent.com only) is saved as `avatarUrl` and refreshed when it changes; publicUser
   returns `google` + `avatarUrl`. Navbar account menu (`Navbar.jsx` UserMenu + `Avatar.jsx`): ARIA menu with arrow keys,
-  initial on a name-hashed colour when there is no picture; on ≤740px the theme toggle moves into the menu for logged-in users.
+  initial on a name-hashed colour when there is no picture; a Theme row (Light/Dark/System) sits in the menu.
+  Theme: `src/theme.js` (choice in localStorage `clipora.theme`, default "system" = device setting, live) + an inline copy of its rules in
+  index.html (no white flash); navbar ThemeMenu, hidden on ≤740px for logged-in users (they use the Theme row).
 - Routing: normal paths via `src/router.js` (History API, no library). App catches internal `<a href="/...">` clicks;
   old `#/...` links (and old emails) are upgraded on load. Vercel rewrite, Vite dev and the Express fallback serve index.html.
   Email links use APP_PUBLIC_URL + `/verify-email?token=` / `/reset-password?token=`. Non-home pages are lazy-loaded.
@@ -72,7 +74,7 @@ The user is a beginner: explain simply, do the work, and ask before anything ris
   After the email is accepted, a fire-and-forget POST (90 s timeout for Render cold starts, one retry after 10 s on timeout/network/429/5xx, warning only) goes to N8N_CONTACT_WEBHOOK_URL with
   header X-Clipora-Secret = N8N_WEBHOOK_SECRET. "Chat on WhatsApp" (wa.me, `components/WhatsAppLink.jsx`) on Contact + footer
   when VITE_WHATSAPP_NUMBER is set.
-- Clipora Assistant (help chat): `components/AssistantWidget.jsx` = the site's only chat bubble (hidden in the editor), panel
+- Clipora Assistant (help chat): `components/AssistantWidget.jsx` = the site's only chat bubble (hidden in the editor and, like Chatwoot, on login/signup/forgot/reset/verify pages, which also close an open panel), panel
   with typing indicator, conversation in sessionStorage, closes on pointerdown outside it (not at ≤520px, where it is full screen); "Talk to a human" opens Chatwoot (its own bubble hidden with
   hideMessageBubble; ChatWidget closes it on an outside pointerdown via $chatwoot.isOpen/toggle) or links to /contact. `POST /api/assistant/chat` (`routes/assistant.js`, `services/assistant.js`):
   last 10 messages (user ≤1000 chars) + page path → Gemini (ASSISTANT_GEMINI_API_KEY/MODEL, else GEMINI_*), no login,

@@ -14,6 +14,19 @@
     <link rel="canonical" href="%VITE_SITE_URL%/" />
     <meta name="theme-color" content="#faf9f6" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Sets the saved (or device) theme before the first paint, so dark mode never flashes white.
+         Same rules as src/theme.js. -->
+    <script>
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem("clipora.theme"); } catch (error) { /* storage disabled */ }
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+        if (theme === "dark") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#131416");
+      })();
+    </script>
 
     <!-- Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
