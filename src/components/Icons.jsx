@@ -148,8 +148,14 @@ function strokeIcon(size, children) {
   );
 }
 
-export function IconChat({ size = 22 }) {
-  return strokeIcon(size, <path d="M21 12a8 8 0 0 1-11.6 7.14L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z" />);
+// Chat bubble with a small sparkle: the AI assistant's launcher.
+export function IconChatAi({ size = 26 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12.5 4.1A8 8 0 0 0 4.4 15.4L3 20l4.8-1.3A8 8 0 0 0 19 12.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M18.5 1.5l1.2 3.3L23 6l-3.3 1.2-1.2 3.3-1.2-3.3L14 6l3.3-1.2Z" fill="currentColor" />
+    </svg>
+  );
 }
 
 export function IconArrowUp({ size = 15 }) {

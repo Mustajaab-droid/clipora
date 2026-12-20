@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { assistantChatApi } from "../api/authApi";
 import { whenChatReady } from "./ChatWidget";
-import { IconArrowUp, IconChat, IconClose } from "./Icons";
+import { IconArrowUp, IconChatAi, IconClose } from "./Icons";
 
 // "Clipora Assistant": the site's single chat bubble. Answers come from POST /api/assistant/chat;
 // "Talk to a human" opens Chatwoot (whose own bubble is hidden) or, without it, the Contact page.
@@ -41,6 +41,28 @@ function saveState(state) {
   }
 }
 
+// The "Need help?" tooltip shows once per browser. When storage is blocked it never shows,
+// so it cannot come back on every page.
+const HINT_KEY = "clipora.assistant.hint";
+const HINT_DELAY_MS = 1500;
+const HINT_VISIBLE_MS = 8000;
+
+function hintSeen() {
+  try {
+    return localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function rememberHint() {
+  try {
+    localStorage.setItem(HINT_KEY, "1");
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // Plain text with clickable https links. Markdown bold/bullets that slip through are tidied up.
 function MessageText({ text }) {
   const clean = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^\s*[*-]\s+/gm, "• ");
@@ -63,6 +85,7 @@ export function AssistantWidget({ hidden, closed }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [chatwoot, setChatwoot] = useState(null);
+  const [hint, setHint] = useState(false);
   const panelId = useId();
   const titleId = useId();
   const bubbleRef = useRef(null);
@@ -90,6 +113,23 @@ export function AssistantWidget({ hidden, closed }) {
   useEffect(() => {
     if (open && !hidden) inputRef.current?.focus();
   }, [open, hidden]);
+
+  // First visit: a short tooltip beside the bubble. Opening the chat also counts as having seen it.
+  useEffect(() => {
+    if (open) rememberHint();
+    if (hidden || open || hintSeen()) return undefined;
+    let hideTimer = null;
+    const showTimer = setTimeout(() => {
+      rememberHint();
+      setHint(true);
+      hideTimer = setTimeout(() => setHint(false), HINT_VISIBLE_MS);
+    }, HINT_DELAY_MS);
+    return () => {
+      clearTimeout(showTimer);
+      clearTimeout(hideTimer);
+      setHint(false);
+    };
+  }, [hidden, open]);
 
   const setOpen = value => setState(current => ({ ...current, open: value }));
 
@@ -224,9 +264,20 @@ export function AssistantWidget({ hidden, closed }) {
         </section>
       )}
 
-      <button type="button" ref={bubbleRef} className="assistant-bubble" aria-expanded={open} aria-controls={open ? panelId : undefined}
+      {hint && !open && (
+        <div className="assistant-hint">
+          <button type="button" className="assistant-hint-text" onClick={togglePanel}>Need help? Ask Clipora AI</button>
+          <button type="button" className="assistant-hint-close" aria-label="Dismiss tip" onClick={() => setHint(false)}>
+            <IconClose size={14} />
+          </button>
+        </div>
+      )}
+
+      <button type="button" ref={bubbleRef} className={`assistant-bubble ${open ? "is-open" : ""}`} aria-expanded={open} aria-controls={open ? panelId : undefined}
         aria-label={open ? "Close Clipora Assistant" : "Open Clipora Assistant"} onClick={togglePanel}>
-        {open ? <IconClose size={22} /> : <IconChat size={24} />}
+        {/* Both icons stay in place; CSS turns one into the other. */}
+        <span className="assistant-bubble-icon is-chat" aria-hidden="true"><IconChatAi /></span>
+        <span className="assistant-bubble-icon is-close" aria-hidden="true"><IconClose size={24} /></span>
       </button>
     </div>
   );
