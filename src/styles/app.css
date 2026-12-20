@@ -3875,7 +3875,7 @@ select {
 
 /* Desktop and tablet: about 440 x 640, never wider than 92vw or taller than 80vh. The last height limit
    keeps it clear of the 65px navbar: the panel ends 88px above the bottom (bubble 56 + gaps 20 + 12),
-   so 168px = 88 + 65 + 15px of breathing room. Phones (520px and below) are full screen, further down. */
+   so 168px = 88 + 65 + 15px of breathing room. Phones (below 640px) get a full-screen sheet, further down. */
 .assistant-panel {
   width: min(440px, 92vw);
   height: min(640px, 80vh, calc(100vh - 168px));
@@ -4094,15 +4094,52 @@ select {
     bottom: 12px;
     left: 12px;
   }
+}
 
+/* Phones: the open panel is a full-screen sheet. Header, "Talk to a human" and the text box keep their
+   size; only the messages scroll. AssistantWidget sets --sheet-height and --sheet-top to the area above
+   the keyboard; without them the sheet is as tall as the screen. */
+@media (max-width: 639.98px) {
   .assistant-panel {
+    position: fixed;
+    top: var(--sheet-top, 0);
+    left: 0;
+    right: 0;
     width: 100%;
-    height: calc(100vh - 92px);
-    height: calc(100dvh - 92px);
+    height: var(--sheet-height, 100vh);
+    height: var(--sheet-height, 100dvh);
+    border: 0;
+    border-radius: 0;
+    box-shadow: 0 0 0 100vh var(--surface-elevated); /* hides the page while the keyboard slides in or out */
+  }
+
+  .assistant-head,
+  .assistant-human,
+  .assistant-form {
+    flex-shrink: 0;
+  }
+
+  .assistant-messages {
+    min-height: 0;
+  }
+
+  .assistant-bubble.is-open {
+    display: none;
+  }
+
+  .assistant-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .assistant-text-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
 
   .assistant-form textarea {
-    font-size: 16px; /* stops iOS from zooming in on focus */
+    font-size: 16px; /* stops iPhones from zooming in on focus */
   }
 }
 

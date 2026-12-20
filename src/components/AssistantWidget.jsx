@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { assistantChatApi } from "../api/authApi";
 import { whenChatReady } from "./ChatWidget";
 import { IconArrowUp, IconChatAi, IconClose } from "./Icons";
@@ -11,8 +11,56 @@ const STORE_KEY = "clipora.assistant";
 const MAX_STORED = 40;
 const SEND_COUNT = 10;
 const MAX_LENGTH = 1000;
-// Same breakpoint as the CSS: below it the panel fills the screen, so there is no "outside" to click.
-const FULL_SCREEN = "(max-width: 520px)";
+// Phones (same breakpoint as the CSS): the open panel is a full-screen sheet.
+const phone = window.matchMedia("(max-width: 639.98px)");
+const isPhone = () => phone.matches;
+function watchPhone(onChange) {
+  phone.addEventListener("change", onChange);
+  return () => phone.removeEventListener("change", onChange);
+}
+
+// Stops the page behind the sheet from scrolling (a fixed body also works on iPhones, where
+// overflow: hidden does not) and from taking focus. Returns a function that undoes both.
+function lockPage(root) {
+  const { scrollY, location } = window;
+  const path = location.pathname;
+  const { style } = document.body;
+  const before = { position: style.position, top: style.top, width: style.width };
+  Object.assign(style, { position: "fixed", top: `-${scrollY}px`, width: "100%" });
+  const others = [...root.parentElement.children].filter(element => element !== root && !element.inert);
+  others.forEach(element => { element.inert = true; });
+  return () => {
+    Object.assign(style, before);
+    others.forEach(element => { element.inert = false; });
+    // A link in the panel may have opened another page, which starts at its own top.
+    if (location.pathname === path) window.scrollTo({ top: scrollY, behavior: "instant" });
+  };
+}
+
+// Keeps the sheet on the part of the screen above the phone's keyboard. Without visualViewport,
+// the CSS height (100dvh) is used.
+function fitToVisibleArea(panel, list) {
+  const view = window.visualViewport;
+  if (!view) return () => {};
+  let height = 0;
+  function fit() {
+    if (view.scale > 1.01) return; // Zoomed in by hand: keep the size.
+    const shrunk = view.height < height;
+    height = view.height;
+    panel.style.setProperty("--sheet-height", `${height}px`);
+    panel.style.setProperty("--sheet-top", `${view.offsetTop}px`);
+    if (shrunk) list.scrollTop = list.scrollHeight; // Keyboard opened: newest message in view.
+  }
+  fit();
+  view.addEventListener("resize", fit);
+  view.addEventListener("scroll", fit);
+  return () => {
+    view.removeEventListener("resize", fit);
+    view.removeEventListener("scroll", fit);
+    panel.style.removeProperty("--sheet-height");
+    panel.style.removeProperty("--sheet-top");
+  };
+}
 const WELCOME = "Hi! I’m the Clipora Assistant. Ask me how to make a video, or about styles, voices, exporting or your account.";
 
 // Opens the panel from anywhere on the site (the Contact page's "Ask the assistant" button).
@@ -88,11 +136,15 @@ export function AssistantWidget({ hidden, closed }) {
   const [hint, setHint] = useState(false);
   const panelId = useId();
   const titleId = useId();
+  const rootRef = useRef(null);
   const bubbleRef = useRef(null);
+  const focusBubble = useRef(false);
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const listRef = useRef(null);
   const { open, messages } = state;
+  const sheet = useSyncExternalStore(watchPhone, isPhone);
+  const sheetOpen = sheet && open && !hidden;
 
   useEffect(() => saveState(state), [state]);
 
@@ -105,6 +157,23 @@ export function AssistantWidget({ hidden, closed }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    const unlock = lockPage(rootRef.current);
+    const stopFitting = fitToVisibleArea(panelRef.current, listRef.current);
+    return () => {
+      stopFitting();
+      unlock();
+    };
+  }, [sheetOpen]);
+
+  // After closing with X or Escape, focus returns to the bubble (on phones it only exists again by now).
+  useEffect(() => {
+    if (open || !focusBubble.current) return;
+    focusBubble.current = false;
+    bubbleRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   // Newest message in view; typing goes straight into the box when the panel opens.
   useEffect(() => {
@@ -149,9 +218,8 @@ export function AssistantWidget({ hidden, closed }) {
 
   // A click or tap outside the panel and its bubble closes the panel (the conversation is kept).
   useEffect(() => {
-    if (!open || hidden) return undefined;
+    if (!open || hidden || sheet) return undefined;
     function handlePointerDown(event) {
-      if (window.matchMedia(FULL_SCREEN).matches) return;
       const target = event.target;
       if (panelRef.current?.contains(target) || bubbleRef.current?.contains(target)) return;
       const focusWasInside = panelRef.current?.contains(document.activeElement);
@@ -167,7 +235,7 @@ export function AssistantWidget({ hidden, closed }) {
     }
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [open, hidden]);
+  }, [open, hidden, sheet]);
 
   function togglePanel() {
     if (!open) chatwoot?.toggle("close");
@@ -175,8 +243,8 @@ export function AssistantWidget({ hidden, closed }) {
   }
 
   function closePanel() {
+    focusBubble.current = true;
     setOpen(false);
-    bubbleRef.current?.focus();
   }
 
   // With Chatwoot loaded: open its live chat. Without it, the link goes to the Contact page.
@@ -213,12 +281,18 @@ export function AssistantWidget({ hidden, closed }) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
   }
 
+  // The sheet covers the page, so a link to another page closes it.
+  function handlePanelClick(event) {
+    if (sheet && event.target.closest('a[href^="/"]')) setOpen(false);
+  }
+
   if (hidden) return null;
 
   return (
-    <div className="assistant">
+    <div className="assistant" ref={rootRef}>
       {open && (
-        <section id={panelId} ref={panelRef} className="assistant-panel" role="dialog" aria-modal="false" aria-labelledby={titleId}
+        <section id={panelId} ref={panelRef} className="assistant-panel" role="dialog" aria-modal={sheet} aria-labelledby={titleId}
+          onClick={handlePanelClick}
           onKeyDown={event => event.key === "Escape" && closePanel()}>
           <div className="assistant-head">
             <div>
@@ -230,7 +304,7 @@ export function AssistantWidget({ hidden, closed }) {
             </button>
           </div>
 
-          <div className="assistant-messages" ref={listRef} role="log" aria-live="polite" aria-relevant="additions">
+          <div className="assistant-messages" ref={listRef} tabIndex={sheet ? 0 : undefined} role="log" aria-live="polite" aria-relevant="additions">
             <p className="assistant-msg is-assistant"><MessageText text={WELCOME} /></p>
             {messages.map((message, index) => (
               <p key={index} className={`assistant-msg is-${message.role}`}>
