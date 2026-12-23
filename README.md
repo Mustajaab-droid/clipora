@@ -5,37 +5,125 @@ Animated faceless shorts studio. MERN stack: React 19 + Vite 7 frontend, Express
 Runs on a $0 stack: Groq or Gemini (3.1 Flash-Lite) free tiers,
 Cloudflare Workers AI free images, free Edge TTS voices, and local FFmpeg. No paid API and no Colab.
 
-## Requirements
+## Run locally
 
-- Node.js 20 or newer (npm is the package manager for both frontend and server)
-- MongoDB (local, Atlas, or the `mongo` service in `docker-compose.yml`)
-- FFmpeg with the `drawtext` filter for captions. On Windows the bundled `ffmpeg-static` works. On Linux install FFmpeg (`apt install ffmpeg`) and set `FFMPEG_PATH=/usr/bin/ffmpeg`.
-- Optional: Python 3 with `faster-whisper` for automatic recorded-voice alignment
+The minimum setup needs **no accounts and no API keys**: no MongoDB, no email service, no AI keys. Projects and users are
+saved to JSON files in `server/data`, and media is saved in `server/public`.
 
-## Local development
+### What you need
 
-```bash
+- **Node.js 20.19 or newer** (22 LTS recommended) from https://nodejs.org. Check it with `node -v`.
+- **Git** from https://git-scm.com.
+- An internet connection: the free Edge TTS voices are generated online.
+- Nothing else. FFmpeg is installed by `npm install` (the `ffmpeg-static` package). MongoDB, Python and API keys are optional.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/Mustajaab-droid/clipora.git
+cd clipora
 npm install
 npm install --prefix server
-cp server/.env.example server/.env   # then fill in your keys
+copy server\.env.example server\.env
 ```
 
-Run the API and the frontend in two terminals:
+Open `server\.env` in a text editor and clear the MongoDB line so it reads `MONGODB_URI=`.
+Without this change the server tries a local MongoDB first and falls back to the JSON files after about 7 seconds.
+If MongoDB is installed and running on your PC, you can keep the line as it is.
 
-```bash
-cd server && npm run dev   # http://localhost:5000
-npm run dev                # http://localhost:5173 (proxies /api, /assets and /rendered to port 5000)
+Start the API in a first terminal and wait for `Listening on http://localhost:5000 (storage: file)`:
+
+```powershell
+cd server
+npm run dev
 ```
 
-Start the API from the `server` directory so dotenv loads `server/.env`.
+Start the website in a second terminal, from the `clipora` folder:
 
-Checks:
+```powershell
+npm run dev
+```
+
+Open **http://localhost:5173**. Keep both terminals open. Vite forwards `/api`, `/assets` and `/rendered` to port 5000,
+so no frontend settings are needed (`.env.example` in the root folder is only for hosting the frontend separately).
+
+### macOS and Linux
+
+The same steps work. Use `cp server/.env.example server/.env` instead of `copy`.
+
+- **macOS:** the AirPlay Receiver uses port 5000. Turn it off in System Settings → General → AirDrop & Handoff,
+  because the website expects the API on port 5000.
+- **Linux:** the bundled FFmpeg has no `drawtext` filter, so headline/stat/quote cards are skipped (the video still renders).
+  For the cards, install FFmpeg (`sudo apt install ffmpeg`) and add `FFMPEG_PATH=/usr/bin/ffmpeg` to `server/.env`.
+
+### Make a first video
+
+**Without any keys:**
+
+1. **Sign up** with any name, email and a password of 8 or more characters. Without Brevo settings, no verification email is sent and you are logged in straight away.
+2. **Create video** → **Paste my script** → paste a few sentences → **Review script** → **Storyboard and open editor**.
+   The built-in planner splits the script into scenes. Writing a script *from a topic* needs an AI key (see below).
+3. **Generate media** makes the voiceovers. Without an image key it reports that the images could not be created; for each scene open
+   the **Image** tab and click **Upload** (any JPG, PNG or WebP; it is fitted without cropping).
+4. **Export** → **Render MP4** → **Download MP4**. A 6-scene video renders in about 20 seconds.
+
+**With free keys (the full experience):** add them to `server/.env`, then stop the API (Ctrl+C) and start it again.
+
+| Feature | Setting | Free key |
+|---|---|---|
+| Write scripts from a topic, AI storyboards and image descriptions | `GEMINI_API_KEY` (or `GROQ_API_KEY`) | https://aistudio.google.com/apikey · https://console.groq.com/keys |
+| AI scene images | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (Workers AI permission) | https://dash.cloudflare.com/sign-up |
+
+Open http://localhost:5000/api/health to see what is active, for example `"planner":["Gemini","Built-in"]` and `"images":"Cloudflare Workers AI"`.
+
+Not available locally without extra settings: **Sign in with Google** (its client ID only allows the live website; use email
+sign-up), **Forgot password** and the **Contact form** (both need Brevo), and Cloudinary storage. See `server/.env.example`.
+
+### One address (production style)
 
 ```bash
-npm run lint
-npm test
 npm run build
+cd server
+npm start
 ```
+
+Open http://localhost:5000. Build first: the server only serves the website if `dist/` exists when it starts.
+
+### Checks
+
+```bash
+npm run lint    # ESLint
+npm test        # server tests (node:test)
+npm run build   # production build into dist/
+```
+
+### Docker (alternative)
+
+Install Docker Desktop, create `server/.env` as above, then run `docker compose up --build` and open http://localhost:5000.
+Compose starts its own MongoDB and includes FFmpeg with `drawtext` and Faster Whisper, so the first build takes a while.
+
+### Optional: Python and Faster Whisper
+
+Only needed to time an uploaded voice recording automatically. Skip it otherwise: recordings still work with scene start
+times typed in by hand. To install it: `python -m pip install faster-whisper` (set `CLIPORA_PYTHON` if `python` is not on PATH).
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `EADDRINUSE: address already in use :::5000` | Another program uses port 5000. Close the other Clipora terminal, or find it with `netstat -ano \| findstr :5000` and end it with `taskkill /PID <pid> /F`. On macOS turn off the AirPlay Receiver. |
+| Port 5173 in use | Vite picks the next port (5174) and prints it. Open the address it shows. |
+| "Backend server is offline (port 5000)" in the website | The API terminal is not running or crashed. Start it with `cd server` and `npm run dev`. |
+| `npm install` fails, or `Unsupported engine` / syntax errors | Node.js is too old. Install Node 20.19 or newer (22 LTS) and run both installs again. |
+| `[db] MongoDB unavailable … falling back to local JSON file store` | Fine for local use. For MongoDB Atlas: check the connection string and password, and allow your IP in Atlas → Network Access. `MONGODB_REQUIRED=true` stops the server instead of falling back. On networks with broken DNS, set `MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8`. |
+| "Could not write a complete script" | No AI key, or the AI quota is used up. Paste your own script, or add a free `GEMINI_API_KEY` / `GROQ_API_KEY` and restart the API. |
+| Scene images stay empty after Generate media | No image key. Upload images in the Image tab, or add the Cloudflare settings. "Image review flagged this frame": click Generate media again. |
+| "Cloudflare Workers AI quota or rate limit reached" | The free daily allowance is used up. Try again tomorrow or upload images. |
+| Gemini HTTP 404 | Wrong or retired `GEMINI_MODEL`. Leave it as `gemini-3.1-flash-lite`. |
+| Blank page | Open the address Vite prints (http://localhost:5173), not port 5000, during development. Press Ctrl+F5. For the one-address setup, run `npm run build` before `npm start`. |
+| "Moment cards skipped: FFmpeg has no drawtext filter" (Linux) | Install FFmpeg and set `FFMPEG_PATH=/usr/bin/ffmpeg`, then restart the API. |
+| `ffmpeg-static` binary missing after install | Run `npm rebuild ffmpeg-static --prefix server`. |
+| Settings changes have no effect | Edit `server/.env` (not `.env.example`) and restart the API. |
 
 ## Production / deployment
 
