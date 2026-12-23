@@ -39,18 +39,24 @@ import { StagePreview } from "../components/StagePreview";
 
 const BEAT_WORDS = { min: 8, max: 13 };
 
+// "Images 4/6, 2 failed": done counts only media that was created.
+function mediaPart(name, part) {
+  if (!part?.total) return "";
+  return `${name} ${part.done}/${part.total}${part.failed ? `, ${part.failed} failed` : ""}`;
+}
+
 function mediaProgressLabel(progress) {
   if (!progress) return "Starting media generation…";
-  const parts = [];
-  if (progress.images?.total) parts.push(`Images ${progress.images.done}/${progress.images.total}`);
-  if (progress.voices?.total) parts.push(`Voiceovers ${progress.voices.done}/${progress.voices.total}`);
+  const parts = [mediaPart("Images", progress.images), mediaPart("Voiceovers", progress.voices)].filter(Boolean);
   return parts.length ? parts.join(" · ") : "Generating media…";
 }
 
+// The bar shows how much has been attempted (created or failed).
 function mediaProgressValue(progress) {
   const total = (progress?.images?.total || 0) + (progress?.voices?.total || 0);
   if (!total) return 0;
-  return ((progress.images?.done || 0) + (progress.voices?.done || 0)) / total;
+  const attempted = part => (part?.done || 0) + (part?.failed || 0);
+  return (attempted(progress.images) + attempted(progress.voices)) / total;
 }
 
 const countWords = text => String(text || "").trim().split(/\s+/).filter(Boolean).length;

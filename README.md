@@ -216,23 +216,39 @@ The first scene starts at zero and later scenes start at the matched spoken beat
 
 ## Folder structure
 
-- `src/App.jsx` — Hash routing, login redirects, theme, per-user project cache and the ordered save queue.
-- `src/pages/` — Landing, Styles, Login, Signup, Projects, Create project, and Editor pages.
-- `src/components/StagePreview.jsx` — Scene preview with live camera motion, moment card and subtitles in 9:16 or 16:9.
-- `src/api/http.js` — Fetch wrapper: bearer token, 401 redirect to login, "backend offline" message.
-- `src/components/RecordingControls.jsx` — Voiceover panel: recording upload and scene timestamps.
-- `src/styles/editor.css` — Editor layout (scenes, preview, scene details).
-- `src/api/` — Clients for `/api/projects`, `/api/ai` and `/api/render`.
+**Frontend (`src/`)**
+
+- `src/main.jsx` — Entry point.
+- `src/App.jsx` — Page switching, login redirects, page titles and SEO tags, per-user project cache and the ordered save queue.
+- `src/router.js` — Path routing with the browser History API (no router library): normal paths such as `/projects` and `/editor/<id>`, internal link clicks, and old `#/...` links upgraded on load.
+- `src/pages/` — Landing, Styles, Login, Signup, Forgot/Reset password, Projects, Create project, Editor, Account settings, Contact, and Privacy/Terms pages. Pages other than the landing page are lazy-loaded.
+- `src/components/` — Navbar (account menu, theme menu), Footer, Avatar, Google sign-in button, Clipora Assistant chat, Chatwoot live chat, WhatsApp link, StagePreview (scene preview with camera motion, moment card and subtitles) and RecordingControls (voice recording upload and scene timestamps).
+- `src/api/` — `http.js` (bearer token, 401 redirect to login, "backend offline" message, `VITE_API_URL`) and clients for `/api/auth`, `/api/projects`, `/api/ai` and `/api/render`.
 - `src/data/` — Scene schema, camera motions and moments, video styles, voices and showcase content.
 - `src/storage/projects.js` — Browser `localStorage` copy of each user's projects.
 - `src/theme.js` — Light / Dark / System theme choice.
-- `server/src/index.js` — Express app: CORS, rate limits, static media and the built frontend.
-- `server/src/routes/` — Auth, projects CRUD, AI planning and media generation, background render jobs.
+- `src/seo.js` — Page titles and descriptions, noindex rules, and the sitemap.xml, robots.txt and llms.txt content (built by `vite.config.js`).
+- `src/styles/` — `tokens.css` (colours and spacing), `app.css` (site) and `editor.css` (editor layout).
+- `public/` — Favicons, share image and showcase media. `brand/` holds the logo files.
+
+**Backend (`server/`)**
+
+- `server/src/index.js` — Express app: CORS, rate limits, static media, and the built frontend with an index.html fallback for path routing.
+- `server/src/config/db.js` — MongoDB connection, with the JSON file store as fallback.
+- `server/src/routes/` — Auth (sign-up, login, Google, email verification, password reset), account settings, projects CRUD, AI planning and media generation, background render jobs, contact form and assistant chat.
 - `server/src/middleware/auth.js` — `requireAuth` (JWT) and token signing.
-- `server/src/services/` — Script planner, image and voice generation, recording alignment, FFmpeg renderer.
-- `server/src/storage/` — Project and user repositories (MongoDB, with JSON file fallbacks for development) and media file cleanup.
+- `server/src/services/` — Script planner (Groq, Gemini, built-in), image and voice generation, recording alignment, FFmpeg renderer, background jobs, emails (Brevo), Google sign-in and the assistant.
+- `server/src/storage/` — Project and user repositories (MongoDB, with JSON file fallbacks for development), Cloudinary/local media storage and media file cleanup.
+- `server/src/models/` — Mongoose models for projects and users.
 - `server/src/validation/project.js` — Input validation for project data.
+- `server/scripts/transcribe.py` — Faster Whisper alignment for uploaded voice recordings (optional).
 - `server/test/` — Unit and API tests (`node --test`).
+
+**Other**
+
+- `automation/` — n8n workflows (contact alert, WhatsApp assistant) to import into n8n.
+- `Dockerfile`, `docker-compose.yml`, `render.yaml`, `vercel.json`, `.github/workflows/ci.yml` — Deployment and CI.
+- `colab/` — Old notebooks, no longer used by the app.
 
 ## Extending Clipora
 

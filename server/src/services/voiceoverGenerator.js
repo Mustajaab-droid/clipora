@@ -203,23 +203,29 @@ export async function generateProjectVoiceovers({ projectId, scenes, voice, forc
   const safeVoice = explicitVoice ? voice : undefined;
   const targetProvider = voiceProvider();
   const updated = [];
-  for (const [index, scene] of scenes.entries()) {
-    onProgress(index, scenes.length);
+  // `done` counts scenes with a voiceover (kept or new); failures are counted separately.
+  let done = 0;
+  let failed = 0;
+  onProgress(0, scenes.length, 0);
+  for (const scene of scenes) {
     // Keep existing audio unless provider or selected voice changed, so one video never mixes voices.
     const sameVoice = targetProvider === "fish" ? scene.voiceId === fishVoiceId() :
       !explicitVoice || !scene.voiceId || scene.voiceId === safeVoice;
     if (scene.audioUrl && scene.audioDuration > 0 && !force && (scene.voiceSource || "edge") === targetProvider && sameVoice) {
       updated.push(scene);
-      continue;
+      done++;
+    } else {
+      try {
+        const audio = await generateSceneVoiceover({ projectId, scene, voice: safeVoice });
+        updated.push({ ...scene, ...audio, duration: audio.audioDuration, voiceError: "" });
+        done++;
+      } catch (err) {
+        console.warn(`[ai:tts] Scene ${scene.id} failed: ${err.message}`);
+        updated.push({ ...scene, voiceError: err.message });
+        failed++;
+      }
     }
-    try {
-      const audio = await generateSceneVoiceover({ projectId, scene, voice: safeVoice });
-      updated.push({ ...scene, ...audio, duration: audio.audioDuration, voiceError: "" });
-    } catch (err) {
-      console.warn(`[ai:tts] Scene ${scene.id} failed: ${err.message}`);
-      updated.push({ ...scene, voiceError: err.message });
-    }
+    onProgress(done, scenes.length, failed);
   }
-  onProgress(scenes.length, scenes.length);
   return updated;
 }

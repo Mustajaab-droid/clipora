@@ -336,7 +336,7 @@ export async function generateSceneImage({
   return publishMedia(path.join(dir, filename), "/assets/" + projectId + "/" + filename, { folder: projectId, kind: "image" });
 }
 
-// Generates missing images two at a time. `onProgress(done, total)` reports progress.
+// Generates missing images two at a time. `onProgress(done, total, failed)` reports progress.
 export function findCastReference(scene, scenes) {
   const profiles = (scene.visual?.characters || "").split(/; (?=[\w-]+: )/).filter(profile => /^[\w-]+: /.test(profile));
   if (!profiles.length) return undefined;
@@ -360,8 +360,10 @@ export async function generateProjectImages({
   const todo = scenes
     .map((scene, index) => ({ scene, index }))
     .filter(({ scene }) => !(scene.imageUrl && (!force || scene.imageSource === "upload" || scene.id === reference?.id)));
+  // `done` counts only images that were created; failures are counted separately.
   let done = 0;
-  onProgress(0, todo.length);
+  let failed = 0;
+  onProgress(0, todo.length, 0);
 
   let next = 0;
   async function worker() {
@@ -371,12 +373,14 @@ export async function generateProjectImages({
         const referenceUrl = reference?.imageUrl || (style === "ancient-rome" ? findCastReference(scene, updated) : undefined);
         const imageUrl = await generateSceneImage({ projectId, scene, style, topic, aspectRatio, referenceUrl });
         updated[index] = { ...scene, imageUrl, imageError: "", imageSource: "generated" };
+        done++;
       } catch (err) {
         lastError = err.message;
         console.warn(`[ai:image] Scene ${scene.id} failed: ${err.message}`);
         updated[index] = { ...scene, imageError: err.message };
+        failed++;
       }
-      onProgress(++done, todo.length);
+      onProgress(done, todo.length, failed);
     }
   }
   // A cast shot can reference the previous generated image once a character has appeared.

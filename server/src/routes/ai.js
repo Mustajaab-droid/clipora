@@ -156,19 +156,20 @@ router.post("/generate-assets/:projectId", async (req, res, next) => {
     startJob(key, async setProgress => {
       const scenes = project.scenes || [];
       const report = (images, voices) => setProgress({ images, voices, total: scenes.length });
-      let imageProgress = { done: 0, total: 0 };
-      let voiceProgress = { done: 0, total: project.recording?.id ? 0 : scenes.length };
+      // done = created successfully, failed = could not be created, total = scenes being worked on.
+      let imageProgress = { done: 0, failed: 0, total: 0 };
+      let voiceProgress = { done: 0, failed: 0, total: project.recording?.id ? 0 : scenes.length };
       report(imageProgress, voiceProgress);
 
       // Images and voiceovers are independent, so they are generated at the same time.
       const [imageResult, voiceScenes] = await Promise.all([
         generateProjectImages({
           projectId, scenes, style: project.style, topic: project.topic || project.title, aspectRatio: project.aspectRatio || "9:16", force, referenceSceneId: project.referenceSceneId,
-          onProgress: (done, total) => { imageProgress = { done, total }; report(imageProgress, voiceProgress); },
+          onProgress: (done, total, failed = 0) => { imageProgress = { done, failed, total }; report(imageProgress, voiceProgress); },
         }),
         project.recording?.id ? Promise.resolve(scenes) : generateProjectVoiceovers({
           projectId, scenes, voice: project.voice || DEFAULT_VOICE, force,
-          onProgress: (done, total) => { voiceProgress = { done, total }; report(imageProgress, voiceProgress); },
+          onProgress: (done, total, failed = 0) => { voiceProgress = { done, failed, total }; report(imageProgress, voiceProgress); },
         }),
       ]);
       const voiceById = new Map(voiceScenes.map(scene => [scene.id, scene]));
