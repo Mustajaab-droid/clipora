@@ -13,7 +13,8 @@ function loadChatwoot() {
     readyPromise = new Promise(resolve => {
       window.addEventListener("chatwoot:ready", () => resolve(window.$chatwoot), { once: true });
       // Chatwoot's own bubble is hidden: the Clipora Assistant bubble opens it with "Talk to a human".
-      window.chatwootSettings = { position: "right", type: "standard", hideMessageBubble: true };
+      // Its unread-message preview popup is off too; the red count on our bubble shows new replies.
+      window.chatwootSettings = { position: "right", type: "standard", hideMessageBubble: true, showUnreadMessagesDialog: false };
       const script = document.createElement("script");
       script.src = `${BASE_URL}/packs/js/sdk.js`;
       script.async = true;
