@@ -3731,6 +3731,36 @@ select {
   flex-shrink: 0;
 }
 
+/* Chatwoot's unread-message preview (holder.has-unread-view). With its own bubble hidden, Chatwoot
+   puts it at bottom: 20px !important, on top of our bubble. Here it sits above our bubble instead
+   (20px offset + 56px bubble + 12px gap), right-aligned with it. The open chat window is unchanged. */
+.woot-widget-holder.woot-widget--without-bubble.has-unread-view {
+  bottom: 88px !important;
+  max-height: calc(100vh - 96px) !important;
+}
+
+/* The preview's frame is see-through, but in our dark theme the browser fills a "normal" colour-scheme
+   iframe with white. Declaring it light keeps it transparent; Chatwoot's own cards are light anyway. */
+.woot-widget-holder.has-unread-view iframe {
+  color-scheme: light;
+}
+
+@media only screen and (max-width: 667px) {
+  /* Chatwoot pads the preview by 8px: 12px + 8px lines its right edge up with the bubble's 20px. */
+  .woot-widget-holder.woot-widget--without-bubble.has-unread-view {
+    right: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* The bubble sits 12px from the edges here: 12px + 56px + 12px gap, and 4px + 8px padding. */
+  .woot-widget-holder.woot-widget--without-bubble.has-unread-view {
+    right: 4px;
+    bottom: 80px !important;
+    max-height: calc(100vh - 88px) !important;
+  }
+}
+
 /* Chatwoot live chat: hidden inside the video editor (class set by ChatWidget). */
 .chat-hidden .woot--bubble-holder,
 .chat-hidden .woot-widget-holder {

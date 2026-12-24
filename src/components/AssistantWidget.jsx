@@ -131,6 +131,13 @@ function isAgentReply(message) {
   return Boolean(message) && (message.message_type === 1 || message.message_type === "outgoing") && !message.private;
 }
 
+// True only when the full Chatwoot window is open. Chatwoot also sets isOpen while it shows its small
+// unread-message preview (has-unread-view), which still counts as unread.
+function chatWindowOpen() {
+  if (!window.$chatwoot?.isOpen) return false;
+  return !document.querySelector(".woot-widget-holder")?.classList.contains("has-unread-view");
+}
+
 const unreadLabel = count => (count === 1 ? "1 new reply" : `${count} new replies`);
 
 // hidden: no bubble or panel on this page. closed: also close an open panel, so it stays closed afterwards.
@@ -228,7 +235,7 @@ export function AssistantWidget({ hidden, closed }) {
   // closed is shown as an unread count on this bubble.
   useEffect(() => {
     function handleMessage(event) {
-      if (!isAgentReply(event.detail) || window.$chatwoot?.isOpen) return;
+      if (!isAgentReply(event.detail) || chatWindowOpen()) return;
       setUnread(count => count + 1);
     }
     window.addEventListener("chatwoot:on-message", handleMessage);
