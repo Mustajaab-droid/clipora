@@ -3800,6 +3800,25 @@ select {
   transform: none;
 }
 
+/* Unread replies from the team (Chatwoot): a red count on the bubble's top-right edge. */
+.assistant-bubble-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  border: 2px solid var(--bg);
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* First-visit tooltip, to the left of the bubble. */
 .assistant-hint {
   position: absolute;

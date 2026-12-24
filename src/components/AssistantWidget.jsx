@@ -126,6 +126,13 @@ function MessageText({ text }) {
   });
 }
 
+// A Chatwoot message written by the team (message_type 1 = "outgoing"); private notes are never sent to visitors.
+function isAgentReply(message) {
+  return Boolean(message) && (message.message_type === 1 || message.message_type === "outgoing") && !message.private;
+}
+
+const unreadLabel = count => (count === 1 ? "1 new reply" : `${count} new replies`);
+
 // hidden: no bubble or panel on this page. closed: also close an open panel, so it stays closed afterwards.
 export function AssistantWidget({ hidden, closed }) {
   const [state, setState] = useState(loadState);
@@ -134,6 +141,7 @@ export function AssistantWidget({ hidden, closed }) {
   const [error, setError] = useState("");
   const [chatwoot, setChatwoot] = useState(null);
   const [hint, setHint] = useState(false);
+  const [unread, setUnread] = useState(0);
   const panelId = useId();
   const titleId = useId();
   const rootRef = useRef(null);
@@ -216,6 +224,17 @@ export function AssistantWidget({ hidden, closed }) {
     return () => window.removeEventListener(OPEN_EVENT, handleOpen);
   }, [chatwoot]);
 
+  // Chatwoot's own bubble is hidden, so a reply from the team that arrives while its window is
+  // closed is shown as an unread count on this bubble.
+  useEffect(() => {
+    function handleMessage(event) {
+      if (!isAgentReply(event.detail) || window.$chatwoot?.isOpen) return;
+      setUnread(count => count + 1);
+    }
+    window.addEventListener("chatwoot:on-message", handleMessage);
+    return () => window.removeEventListener("chatwoot:on-message", handleMessage);
+  }, []);
+
   // A click or tap outside the panel and its bubble closes the panel (the conversation is kept).
   useEffect(() => {
     if (!open || hidden || sheet) return undefined;
@@ -242,6 +261,12 @@ export function AssistantWidget({ hidden, closed }) {
     setOpen(!open);
   }
 
+  // With an unread reply from the team, the bubble opens the Chatwoot conversation directly.
+  function handleBubbleClick() {
+    if (unread && chatwoot) talkToHuman();
+    else togglePanel();
+  }
+
   function closePanel() {
     focusBubble.current = true;
     setOpen(false);
@@ -251,6 +276,7 @@ export function AssistantWidget({ hidden, closed }) {
   function talkToHuman() {
     setOpen(false);
     chatwoot?.toggle("open");
+    if (chatwoot) setUnread(0);
   }
 
   async function send(event) {
@@ -348,11 +374,14 @@ export function AssistantWidget({ hidden, closed }) {
       )}
 
       <button type="button" ref={bubbleRef} className={`assistant-bubble ${open ? "is-open" : ""}`} aria-expanded={open} aria-controls={open ? panelId : undefined}
-        aria-label={open ? "Close Clipora Assistant" : "Open Clipora Assistant"} onClick={togglePanel}>
+        aria-label={unread && chatwoot ? `Open the chat with the Clipora team: ${unreadLabel(unread)}`
+          : open ? "Close Clipora Assistant" : "Open Clipora Assistant"} onClick={handleBubbleClick}>
         {/* Both icons stay in place; CSS turns one into the other. */}
         <span className="assistant-bubble-icon is-chat" aria-hidden="true"><IconChatAi /></span>
         <span className="assistant-bubble-icon is-close" aria-hidden="true"><IconClose size={24} /></span>
+        {unread > 0 && <span className="assistant-bubble-badge" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
       </button>
+      <span className="visually-hidden" role="status">{unread ? unreadLabel(unread) + " from the Clipora team" : ""}</span>
     </div>
   );
 }
